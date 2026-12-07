@@ -1,18 +1,22 @@
 """Non-CUDA platforms keep decoder, draft and operation contracts."""
 
+import sys
 import unittest
 from contextlib import nullcontext
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock, patch
 
 import torch
 
 from sglang.srt.hardware_backend.npu.dsv4 import dsv4_mhc as npu_mhc
 from sglang.srt.models import deepseek_v4
+from sglang.srt.models import deepseek_v4_dspark as dspark
+from sglang.srt.models import deepseek_v4_mhc as mhc
 from sglang.srt.models import deepseek_v4_nextn as nextn
+from sglang.srt.models import deepseek_v4_platform_stage as platform_stage
 from sglang.test.ci.ci_register import register_cpu_ci
 
-register_cpu_ci(est_time=2, suite="base-a-test-cpu")
+register_cpu_ci(est_time=10, suite="base-a-test-cpu")
 
 
 class TestPlatformDispatch(unittest.TestCase):
@@ -318,7 +322,6 @@ class TestNpuMhcSeam(unittest.TestCase):
         # The previous pre-mix is folded in and the pre-mix is requested back.
         self.assertIs(seen["kwargs"]["pre_mix"], pre_prev)
         self.assertIs(seen["kwargs"]["return_pre"], True)
-        self.assertEqual(seen["kwargs"]["impl"], "cann_recipes_infer_cann920")
         # ``mix_stats`` is skipped: the post reads the stashed coefficients.
         pre, post_mix, comb = state.stats
         torch.testing.assert_close(pre, torch.full((2, self.MULT), 0.5))

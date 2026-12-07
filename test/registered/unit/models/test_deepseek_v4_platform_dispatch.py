@@ -1,22 +1,18 @@
 """Non-CUDA platforms keep decoder, draft and operation contracts."""
 
-import sys
 import unittest
 from contextlib import nullcontext
-from types import ModuleType, SimpleNamespace
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import torch
 
 from sglang.srt.hardware_backend.npu.dsv4 import dsv4_mhc as npu_mhc
 from sglang.srt.models import deepseek_v4
-from sglang.srt.models import deepseek_v4_dspark as dspark
-from sglang.srt.models import deepseek_v4_mhc as mhc
 from sglang.srt.models import deepseek_v4_nextn as nextn
-from sglang.srt.models import deepseek_v4_platform_stage as platform_stage
 from sglang.test.ci.ci_register import register_cpu_ci
 
-register_cpu_ci(est_time=10, suite="base-a-test-cpu")
+register_cpu_ci(est_time=2, suite="base-a-test-cpu")
 
 
 class TestPlatformDispatch(unittest.TestCase):
@@ -52,6 +48,9 @@ class TestPlatformDispatch(unittest.TestCase):
                 return_value=SimpleNamespace(attn_dp_size=1),
             ),
             patch.object(deepseek_v4, "get_attn_backend", return_value=object()),
+            patch.object(
+                deepseek_v4, "get_token_to_kv_pool", return_value=SimpleNamespace()
+            ),
             patch.object(deepseek_v4, "check_cuda_graph_backend", return_value=False),
             patch.object(
                 deepseek_v4,

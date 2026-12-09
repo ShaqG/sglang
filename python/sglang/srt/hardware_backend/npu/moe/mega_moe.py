@@ -117,9 +117,11 @@ def prepare_mega_moe_arch22_weights(
     previous = getattr(layer, name, None)
     experts = []
     for expert in weight.unbind(0):
-        expert = format_cast(
-            expert.contiguous(), int(NPUACLFormat.ACL_FORMAT_FRACTAL_NZ)
-        )
+        expert = expert.contiguous()
+        # CANN MegaMoe requires BF16/FP16 weights in ND. Only low-precision
+        # quantized weights (int8/int4) are stored as FRACTAL_NZ.
+        if expert.dtype not in (torch.bfloat16, torch.float16):
+            expert = format_cast(expert, int(NPUACLFormat.ACL_FORMAT_FRACTAL_NZ))
         if packed_int4:
             expert = expert.view(torch.int32)
         experts.append(expert)

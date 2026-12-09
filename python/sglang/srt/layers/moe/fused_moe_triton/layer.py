@@ -50,6 +50,7 @@ from sglang.srt.layers.moe.topk import (
     TopKOutputChecker,
 )
 from sglang.srt.layers.moe.utils import (
+    AscendOpsConfig,
     DispatcherOutputDtype,
     RoutingMethodType,
     get_deepep_v2_dispatcher_output_dtype,
@@ -304,7 +305,25 @@ def create_moe_dispatcher(
             ),
         )
     elif a2a_backend.is_ascend_ops():
-        return AscendOpsDispatcher(moe_runner_config, get_moe_ascend_ops_config())
+        ascend_ops_config = get_moe_ascend_ops_config()
+        if ascend_ops_config.uses_fused_op and isinstance(
+            quant_method, UnquantizedFusedMoEMethod
+        ):
+            # The MegaMoE fused op owns one symmetric EP buffer per process
+            # group, and that buffer fixes the dispatch quant mode for every
+            # layer sharing it. A quantized trunk (W4A8 -> int8 dispatch) and
+            # an unquantized draft (DSpark stages left FLOAT by ModelSlim)
+            # cannot share it: CANN rejects the second layer with
+            # "dispatch_quant_mode ... should be 0 for weight1 DT_BFLOAT16".
+            # Keep the fused op for quantized layers and run unquantized
+            # layers through the MC2 low-latency path.
+            ascend_ops_config = AscendOpsConfig(
+                prefill="alltoallv",
+                decode="low_latency",
+                ll_dispatch_alg=ascend_ops_config.ll_dispatch_alg,
+                ll_combine_alg=ascend_ops_config.ll_combine_alg,
+            )
+        return AscendOpsDispatcher(moe_runner_config, ascend_ops_config)
     elif a2a_backend.is_flashinfer():
         return FlashinferDispatcher(
             group=get_parallel().tp_group.device_group,

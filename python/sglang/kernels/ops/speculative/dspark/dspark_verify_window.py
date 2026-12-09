@@ -31,9 +31,54 @@ class RaggedVerifyWindow(msgspec.Struct, frozen=True):
 class BuildRaggedVerifyWindow:
     @classmethod
     def execute(cls, *args, **kwargs) -> RaggedVerifyWindow:
+        # NPU: the triton ascend backend currently rejects the i1/i8 mask type
+        # emitted by the ragged-window kernel (MLIR func.call mismatch), so use
+        # the torch reference path instead.
+        if _is_npu:
+            return cls.npu(*args, **kwargs)
         if inputs_on_cuda(*args, **kwargs):
             return cls.triton(*args, **kwargs)
         return cls.torch(*args, **kwargs)
+
+    @classmethod
+    def npu(
+        cls,
+        *,
+        batch: ScheduleBatch,
+        layout: RaggedVerifyLayout,
+        draft_block_ids: torch.Tensor,
+        draft_tokens: torch.Tensor,
+        bs: int,
+        device: str,
+        verify_num_draft_tokens: int,
+        model_runner,
+    ) -> RaggedVerifyWindow:
+        # The in-repo triton kernel fails to compile on the Ascend backend
+        # (i1/i8 mask mismatch); sgl-kernel-npu's post2 build carries the
+        # NPU-compatible kernel (sgl-kernel-npu #1154) and matches the torch
+        # reference bit-for-bit.
+        from sgl_kernel_npu.operators.speculative import (
+            build_ragged_verify_window_triton as npu_kernel,
+        )
+
+        positions, verify_cache_loc, verify_ids, window_index = npu_kernel(
+            verify_lens=layout.verify_lens,
+            prefix_lens=batch.seq_lens,
+            req_pool_indices=batch.req_pool_indices,
+            req_to_token=model_runner.req_to_token_pool.req_to_token,
+            draft_block_ids=draft_block_ids,
+            draft_tokens=draft_tokens,
+            padded_total=layout.graph_num_tokens,
+            verify_num_draft_tokens=verify_num_draft_tokens,
+            impl="triton",
+        )
+        assert positions.shape[0] == layout.graph_num_tokens
+        return RaggedVerifyWindow(
+            positions=positions,
+            verify_cache_loc=verify_cache_loc,
+            verify_ids=verify_ids,
+            window_index=window_index,
+        )
 
     @classmethod
     def torch(
@@ -316,6 +361,8 @@ def compact_row_index(
 class ScatterCompactToStrided:
     @classmethod
     def execute(cls, *args, **kwargs) -> torch.Tensor:
+        if _is_npu:
+            return cls.torch(*args, **kwargs)
         if inputs_on_cuda(*args, **kwargs):
             return cls.triton(*args, **kwargs)
         return cls.torch(*args, **kwargs)

@@ -942,15 +942,18 @@ class NPUW4A8Int8MoEMethod(_NPUInt8MoEMethod):
                 )
 
         # Process weight
+        # Keep the transposed weight as a view: prepare_mega_moe_arch22_weights
+        # copies one expert at a time, so we avoid a full-weight transposed copy
+        # and cut the load-time HBM peak by roughly one weight shard.
         weight = getattr(layer, f"{weight_prefix}_weight")
-        weight.data = weight.data.transpose(1, 2).contiguous()
+        weight_t = weight.data.transpose(1, 2)
         if prepare_mega_moe_arch22_weights(
-            layer, weight_prefix, weight.data, packed_int4=True
+            layer, weight_prefix, weight_t, packed_int4=True
         ):
             # fused_op owns the per-expert list; the grouped-matmul copy is dead.
             release_mega_moe_stacked_weight(layer, weight_prefix)
         else:
-            weight.data = npu_format_cast(weight.data)
+            weight.data = npu_format_cast(weight_t.contiguous())
             weight.data = self._pack_to_int32(weight.data)
 
         # Set dispatcher output dtype

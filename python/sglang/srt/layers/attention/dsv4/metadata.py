@@ -456,7 +456,11 @@ def expand_index_page_table(
 
         return expand_index_page_table_triton(page_table, blocks_per_page)
     bs, n = page_table.shape
-    base = page_table.to(torch.int64) * blocks_per_page
-    offsets = torch.arange(blocks_per_page, device=page_table.device, dtype=torch.int64)
+    # Index tables stay int32 end to end: the values are page ids bounded by the
+    # pool size, so the multiply cannot overflow and the kernel reads int32.
+    base = page_table.to(torch.int32) * blocks_per_page
+    offsets = torch.arange(
+        blocks_per_page, device=page_table.device, dtype=torch.int32
+    )
     expanded = base.unsqueeze(-1) + offsets  # [bs, n, blocks_per_page]
-    return expanded.reshape(bs, n * blocks_per_page).to(torch.int32)
+    return expanded.reshape(bs, n * blocks_per_page)

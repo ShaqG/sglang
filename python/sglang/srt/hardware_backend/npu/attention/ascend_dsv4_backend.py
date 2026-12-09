@@ -61,6 +61,33 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+# Read-only constant tensors reused across forwards. The kernels that consume
+# them only read, so one copy per (size, dtype, device) is enough and keeps the
+# per-forward Range/Fill ops out of the captured graph.
+_CONST_TENSOR_CACHE: dict[tuple, torch.Tensor] = {}
+
+
+def _cached_const_arange(
+    n: int, *, dtype: torch.dtype, device: torch.device
+) -> torch.Tensor:
+    key = (int(n), dtype, device)
+    cached = _CONST_TENSOR_CACHE.get(key)
+    if cached is None:
+        cached = torch.arange(int(n), dtype=dtype, device=device)
+        _CONST_TENSOR_CACHE[key] = cached
+    return cached
+
+
+def _cached_const_scalar(
+    value, *, dtype: torch.dtype, device: torch.device
+) -> torch.Tensor:
+    key = ("scalar", value, dtype, device)
+    cached = _CONST_TENSOR_CACHE.get(key)
+    if cached is None:
+        cached = torch.full((), value, dtype=dtype, device=device)
+        _CONST_TENSOR_CACHE[key] = cached
+    return cached
+
 
 # Ascend 950 kv-quant KV layout: nope is quantized in groups of 64 and the RoPE half is
 # stored unquantized, so the kernels need both dimensions spelled out.
@@ -263,7 +290,9 @@ def _build_explicit_state_block_table(
     capacities = cu_seqlens[1:] - cu_seqlens[:-1]
     history_size = coff * compress_ratio
     width = history_size + max_input_capacity
-    columns = torch.arange(width, dtype=torch.int64, device=req_to_token.device)
+    columns = _cached_const_arange(
+        width, dtype=torch.int64, device=req_to_token.device
+    )
     positions = start_pos[:, None] - history_size + columns
     within_capacity = columns[None, :] < history_size + capacities[:, None]
     valid = (seqused[:, None] > 0) & within_capacity & (positions >= 0)
@@ -439,15 +468,12 @@ class CompressorAscendBackendMixin:
         fm.start_pos = torch.clamp(seq_lens - 1, min=0).to(torch.int32)
         fm.seqused = (seq_lens > 0).to(torch.int32)
 
-    def _build_seq_metadata_prefill(self, forward_batch: ForwardBatch):
-        """``start_pos``/``seqused``/``dsv4_max_input_capacity`` for eager
-        prefill; the shared seq scalars both generations' compressors consume.
-
-        Returns ``(cu_cpu, prefix_cpu)`` for the V4 ratio-block builders that
-        need the same host mirrors.
-        """
+    def _build_npu_compress_metadata_prefill(self, forward_batch: ForwardBatch) -> None:
+        # eager-only: prefill is never graph-captured, host reads (cu_cpu) are safe here
         fm = self.forward_metadata
         device = forward_batch.seq_lens.device
+        positions = forward_batch.positions
+        t = positions.shape[0]
         bs = forward_batch.batch_size
         cu_cpu, prefix_cpu = self._build_seq_metadata_prefill(forward_batch)
         ratio_lists: dict = {
@@ -2179,7 +2205,9 @@ class LowRatioCompressAscendBackendMixin:
             lengths = torch.empty((t, 1), dtype=torch.int32, device=positions.device)
             setattr(fm, "dsv41_win_sparse_indices", indices)
             setattr(fm, "dsv41_win_topk_length", lengths)
-        offsets = torch.arange(topk, dtype=positions.dtype, device=positions.device)
+        offsets = _cached_const_arange(
+            topk, dtype=positions.dtype, device=positions.device
+        )
         valid_len = torch.clamp(positions + 1, max=topk)
         # Dead rows (batch padding / idle slots): see _dsv41_live_row_mask; the
         # final-length mirror tells an idle dummy verify window from a live one.
@@ -2189,7 +2217,11 @@ class LowRatioCompressAscendBackendMixin:
         window_start = positions - valid_len + 1
         ids = window_start.unsqueeze(1) + offsets.unsqueeze(0)
         valid = offsets.unsqueeze(0) < valid_len.unsqueeze(1)
-        ids = torch.where(valid, ids, ids.new_full((), -1))
+        ids = torch.where(
+            valid,
+            ids,
+            _cached_const_scalar(-1, dtype=ids.dtype, device=ids.device),
+        )
         indices.copy_(ids.unsqueeze(1).to(torch.int32))
         lengths.copy_(valid_len.to(torch.int32).unsqueeze(1))
         return indices, lengths
@@ -2506,7 +2538,12 @@ class LowRatioCompressAscendBackendMixin:
             # Written slots are exactly [0, kept); summing keeps the count
             # on device.
             kept = in_bounds.to(torch.int64).sum()
-            tail = torch.arange(dst.numel(), device=dst.device) >= kept
+            tail = (
+                _cached_const_arange(
+                    dst.numel(), dtype=torch.int64, device=dst.device
+                )
+                >= kept
+            )
             dst.masked_fill_(tail, fill)
 
     def _build_low_ratio_compress_metadata(self, forward_batch: ForwardBatch) -> None:
@@ -3306,13 +3343,19 @@ class DeepseekV4AscendAttnBackend(
         context_lens = seq_lens.clamp(max=swa_window)
 
         positions = torch.full((bs, width), -1, dtype=torch.int32, device=device)
-        window_col = torch.arange(swa_window, dtype=torch.int32, device=device)
+        window_col = _cached_const_arange(
+            swa_window, dtype=torch.int32, device=device
+        )
         window_pos = (seq_lens - context_lens).unsqueeze(1) + window_col
         window_valid = window_col.unsqueeze(0) < context_lens.unsqueeze(1)
         positions[:, :swa_window] = torch.where(window_valid, window_pos, -1)
 
-        block_off = torch.arange(block_size, dtype=torch.int32, device=device)
-        block_row = torch.arange(bs, device=device).unsqueeze(1)
+        block_off = _cached_const_arange(
+            block_size, dtype=torch.int32, device=device
+        )
+        block_row = _cached_const_arange(
+            bs, dtype=torch.int64, device=device
+        ).unsqueeze(1)
         positions[block_row, context_lens.unsqueeze(1) + block_off] = (
             seq_lens.unsqueeze(1) + block_off
         )
@@ -3854,7 +3897,12 @@ class DeepseekV4AscendAttnBackend(
             # Written slots are exactly [0, kept); summing keeps the count
             # on device.
             kept = in_bounds.to(torch.int64).sum()
-            tail = torch.arange(dst.numel(), device=dst.device) >= kept
+            tail = (
+                _cached_const_arange(
+                    dst.numel(), dtype=torch.int64, device=dst.device
+                )
+                >= kept
+            )
             dst.masked_fill_(tail, fill)
 
     def _build_dsv4_graph_replay_ctx(self, forward_batch: ForwardBatch):
@@ -5328,7 +5376,9 @@ def _get_kv_indices(
         page_size = get_attn_backend().page_size
     if page_size == 1:
         return page_table[req_idx, logic_start:logic_end]
-    logic_pos = torch.arange(logic_start, logic_end, device=page_table.device)
+    logic_pos = logic_start + _cached_const_arange(
+        logic_end - logic_start, dtype=torch.int64, device=page_table.device
+    )
     block_id = logic_pos // page_size
     offset_in_block = logic_pos % page_size
     return page_table[req_idx, block_id] * page_size + offset_in_block

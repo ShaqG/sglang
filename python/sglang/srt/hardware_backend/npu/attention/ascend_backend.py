@@ -720,7 +720,12 @@ class AscendAttnBackend(AttentionBackend):
             and not dense_mla_dcp_partial
             and not self.use_quant_flash_attn
         ):
-            seq_lens_max = forward_batch.seq_lens.max()
+            seq_lens_cpu_max = (
+                int(forward_batch.seq_lens_cpu.max().item())
+                if forward_batch.seq_lens_cpu.numel() > 0
+                else 0
+            )
+            seq_lens_max = seq_lens_cpu_max
             if forward_batch.forward_mode.is_target_verify():
                 if (
                     forward_batch.spec_algorithm is not None
@@ -728,7 +733,7 @@ class AscendAttnBackend(AttentionBackend):
                 ):
                     # dflash_worker_v2 already publishes seq_lens_cpu as prefix +
                     # one verify block, which already covers the draft block.
-                    seq_lens_max = forward_batch.seq_lens_cpu.max().item()
+                    seq_lens_max = seq_lens_cpu_max
                 else:
                     # Overlap scheduling can publish the CPU sequence length one
                     # step ahead of the device tensor. FIA consumes seq_lens_cpu
@@ -736,17 +741,14 @@ class AscendAttnBackend(AttentionBackend):
                     # Otherwise a page-aligned request can expose KV_S=N while
                     # asking FIA for N+1.
                     spec_tokens_per_req = int(forward_batch.spec_info.draft_token_num)
-                    seq_lens_max = (
-                        forward_batch.seq_lens_cpu.max().item() + spec_tokens_per_req
-                    )
+                    seq_lens_max = seq_lens_cpu_max + spec_tokens_per_req
             elif (
                 forward_batch.forward_mode.is_decode_or_idle()
                 and forward_batch.spec_info is not None
             ):
-                seq_lens_max = forward_batch.seq_lens.max()
-                seq_lens_max += self.speculative_step_id + 1
+                seq_lens_max = seq_lens_cpu_max + self.speculative_step_id + 1
             else:
-                seq_lens_max = forward_batch.seq_lens.max()
+                seq_lens_max = seq_lens_cpu_max
             self.forward_metadata.block_tables = (
                 self.req_to_token_pool.req_to_token[
                     forward_batch.req_pool_indices, :seq_lens_max

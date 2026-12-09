@@ -93,6 +93,21 @@ from sglang.srt.utils import is_cuda, is_gfx95_supported, is_hip, is_npu
 
 logger = logging.getLogger(__name__)
 
+# Read-only constant aranges reused across forwards; see the matching helper in
+# ascend_dsv4_backend. Keeps per-forward Range ops out of the captured graph.
+_CONST_ARANGE_CACHE: dict[tuple, torch.Tensor] = {}
+
+
+def _cached_const_arange(
+    n: int, *, dtype: torch.dtype, device: torch.device
+) -> torch.Tensor:
+    key = (int(n), dtype, device)
+    cached = _CONST_ARANGE_CACHE.get(key)
+    if cached is None:
+        cached = torch.arange(int(n), dtype=dtype, device=device)
+        _CONST_ARANGE_CACHE[key] = cached
+    return cached
+
 
 _MILLER_RABIN_WITNESSES = (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37)
 
@@ -437,7 +452,7 @@ class EngramHasher(nn.Module):
             starts = forward_batch.extend_start_loc.to(torch.int64)
             lens_cpu = forward_batch.extend_seq_lens_cpu
             row = torch.repeat_interleave(
-                torch.arange(bs, device=device),
+                _cached_const_arange(bs, dtype=torch.int64, device=device),
                 lens,
                 # The host total skips the device sum's sync.
                 output_size=sum(lens_cpu) if lens_cpu is not None else None,
@@ -529,13 +544,13 @@ class EngramHasher(nn.Module):
         num_tokens = input_ids.shape[0]
         device = input_ids.device
         input_ids = input_ids.to(torch.int64)
-        shifts = torch.arange(n, device=device)
+        shifts = _cached_const_arange(n, dtype=torch.int64, device=device)
         if kmode == MODE_DECODE:
             tokens = torch.cat(
                 [input_ids.unsqueeze(-1), history.to(torch.int64).flip(-1)], dim=-1
             )
         else:
-            t = torch.arange(num_real, device=device)
+            t = _cached_const_arange(num_real, dtype=torch.int64, device=device)
             if kmode == MODE_VERIFY:
                 row = t // block
                 offset = t - row * block
@@ -605,8 +620,8 @@ class EngramHasher(nn.Module):
         window = torch.cat(
             [self.history[req], verify_ids_2d.to(self.history.dtype)], dim=1
         )
-        cols = commit_lens.to(torch.int64).unsqueeze(-1) + torch.arange(
-            n1, device=window.device
+        cols = commit_lens.to(torch.int64).unsqueeze(-1) + _cached_const_arange(
+            n1, dtype=torch.int64, device=window.device
         )
         self.history[req] = window.gather(1, cols)
 
@@ -1690,7 +1705,9 @@ class EngramEmbedding(nn.Module):
         engram_gather(
             rows.data_ptr(),
             scales.data_ptr(),
-            torch.arange(flat.shape[0], dtype=torch.int32, device=rows.device),
+            _cached_const_arange(
+                flat.shape[0], dtype=torch.int32, device=rows.device
+            ),
             flat,
             self.dim,
             FP8_BLOCK_SIZE,

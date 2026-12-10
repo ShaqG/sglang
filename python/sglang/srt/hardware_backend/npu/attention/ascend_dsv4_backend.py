@@ -1561,6 +1561,7 @@ class LowRatioCompressAscendBackendMixin:
             ):
                 # Publishers can reuse the storage while replacing its contents.
                 fm.dsv41_a3_candidate_page_plan = None
+                fm.dsv41_a3_page8_plan = None
         elif indexer.uses_candidates:
             topk = self._dsv41_index_qsli_topk(layer, x, q_lora, pos, forward_batch)
         else:
@@ -3159,8 +3160,10 @@ class DeepseekV4AscendAttnBackend(
         self._dsv41_a3_paged_extend_indexer = (
             envs.SGLANG_OPT_DSV41_A3_PAGED_EXTEND_INDEXER.get() and is_npu_arch22()
         )
+        # The v4 page-8 entry replaces the paged V2 scorer; opt it into the
+        # same verify gate so either switch enables the candidate path.
         self._dsv41_a3_paged_verify_indexer = (
-            envs.SGLANG_OPT_DSV41_A3_PAGED_VERIFY_INDEXER.get()
+            envs.SGLANG_OPT_DSV41_A3_PAGED_VERIFY_INDEXER.get() or _PAGE8_ENABLED
         )
         # A candidate publisher is only useful with a later consumer layer;
         # resolved lazily because a draft worker empties the ratio list below.

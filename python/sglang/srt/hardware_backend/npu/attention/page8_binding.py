@@ -25,4 +25,6 @@ _builder = PageEightBuilder()
 
 
 def page8_index(query, key, weights, offsets, lengths, table, topk):
-    return _builder.load().page8_index(query, key, weights, offsets, lengths, table, topk)
+    return _builder.load().page8_index(
+        query, key, weights, offsets, lengths, table, topk
+    )

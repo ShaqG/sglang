@@ -21,10 +21,16 @@ def prepare_pages(blocks, bounds, lengths, table):
     full = in_range & ((ids + 1) * 8 <= end[:, None])
     prefix = torch.cumsum(full, dim=1, dtype=torch.int32)
     full_pages = prefix[:, -1]
-    dst = torch.where(full, prefix - 1, full_pages[:, None]).masked_fill(~in_range, width).long()
+    dst = (
+        torch.where(full, prefix - 1, full_pages[:, None])
+        .masked_fill(~in_range, width)
+        .long()
+    )
     # Source TopK returns each logical block at most once. Move its last
     # partial block behind the complete pages so seqused_k can mask the tail.
-    logical_out = torch.zeros((rows, width + 1), dtype=torch.int32, device=blocks.device)
+    logical_out = torch.zeros(
+        (rows, width + 1), dtype=torch.int32, device=blocks.device
+    )
     physical_out = torch.zeros_like(logical_out)
     logical_out.scatter_(1, dst, safe.masked_fill(~in_range, 0))
     physical_out.scatter_(1, dst, physical.masked_fill(~in_range, 0))

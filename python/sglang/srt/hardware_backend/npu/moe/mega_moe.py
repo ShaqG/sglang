@@ -145,6 +145,8 @@ def prepare_mega_moe_arch22_weights(
     else:
         for dest, source in zip(previous, experts, strict=True):
             dest.copy_(source)
+    if packed_int4:
+        _refresh_arch22_int4_operands(layer, prefix)
     return True
 
 
@@ -160,7 +162,41 @@ def release_mega_moe_stacked_weight(layer, prefix) -> None:
     weight.data = torch.empty(0, dtype=weight.dtype, device=weight.device)
 
 
+def _refresh_arch22_int4_operands(layer, prefix):
+    """Build A3 W4A8 scale/bias operands once and refresh them in place on refit."""
+    _, scales, biases = _make_arch22_expert_args(layer, prefix, True, True)
+    field = f"_prebuilt_mega_moe_{prefix}_operands"
+    previous = getattr(layer, field, None)
+    if previous is None:
+        # Own the rows explicitly: torch.stack materializes fresh storage at
+        # post-load, which keeps the addresses stable for graph capture.
+        setattr(
+            layer,
+            field,
+            (
+                list(torch.stack(scales).unbind(0)),
+                list(torch.stack(biases).unbind(0)),
+            ),
+        )
+        return
+    for old_rows, new_rows in zip(previous, (scales, biases), strict=True):
+        for dest, source in zip(old_rows, new_rows, strict=True):
+            if dest.dtype != source.dtype or dest.shape != source.shape:
+                raise ValueError(
+                    f"A3 {prefix} graph refit changed MegaMoE operand shape or dtype"
+                )
+            dest.copy_(source)
+
+
 def _arch22_expert_args(layer, prefix, int4, quantized):
+    if int4 and quantized:
+        prepared = getattr(layer, f"_prebuilt_mega_moe_{prefix}_operands", None)
+        if prepared is not None:
+            return getattr(layer, f"_mega_moe_{prefix}_weights"), *prepared
+    return _make_arch22_expert_args(layer, prefix, int4, quantized)
+
+
+def _make_arch22_expert_args(layer, prefix, int4, quantized):
     weights = getattr(layer, f"_mega_moe_{prefix}_weights")
     scale = getattr(layer, f"{prefix}_weight_scale", None)
     bias = getattr(layer, f"{prefix}_scale_bias", None)
@@ -310,11 +346,15 @@ def run_mega_moe(
             f"on {'arch35' if is_arch35 else 'arch22'}"
         )
 
-    x, ids, weights, mask = _prepare_inputs(
+    from sglang.srt.hardware_backend.npu.moe.mega_prepare_fused import (
+        prepare_inputs,
+    )
+
+    x, ids, weights, mask = prepare_inputs(
         x,
         state.topk_ids,
         state.topk_weights,
-        state.buffer_capacity,
+        state.input_capacity,
         is_arch35,
     )
     output, _ = mega_moe(

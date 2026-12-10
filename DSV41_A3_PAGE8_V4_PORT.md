@@ -52,7 +52,7 @@ the verify non-Triton masked fill; this is the rollback direction.
 On 217 / `sjs_sgl_b062` these have been run successfully on 2026-12-10:
 
 ```text
-6 passed in test_dsv41_a3_page8_portable.py
+7 passed in test_dsv41_a3_page8_portable.py
 PAGE8_NPU_SMOKE_OK (shape (1, 1, 4), int32)
 ZERO_FILL_NPU_SMOKE_OK
 FUSED_PREPARE_NPU_SMOKE_OK (capacity 352 -> (352, hidden)/(352, 6)/(352, 6)/(352,))

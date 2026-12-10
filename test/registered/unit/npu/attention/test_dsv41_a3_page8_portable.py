@@ -117,6 +117,18 @@ class FusedPrepareTest(unittest.TestCase):
         fallback.assert_called_once()
 
 
+class Page8GateTest(unittest.TestCase):
+    def test_page8_switch_enables_the_verify_gate_and_clears_its_cache(self):
+        source = (
+            ATTENTION / "ascend_dsv4_backend.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn(
+            "envs.SGLANG_OPT_DSV41_A3_PAGED_VERIFY_INDEXER.get() or _PAGE8_ENABLED",
+            source,
+        )
+        self.assertIn("fm.dsv41_a3_page8_plan = None", source)
+
+
 class Int4OperandCacheTest(unittest.TestCase):
     def test_prebuilt_operands_keep_addresses_on_refresh(self):
         mega_moe = _load("test_npu_mega_moe", MOE / "mega_moe.py")

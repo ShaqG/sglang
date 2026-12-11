@@ -679,6 +679,7 @@ class AscendAttnBackend(AttentionBackend):
             and not dense_mla_dcp_partial
             and not self.use_quant_flash_attn
         ):
+            # Derive the width from the host mirror; seq_lens.max() would sync.
             seq_lens_cpu_max = (
                 int(forward_batch.seq_lens_cpu.max().item())
                 if forward_batch.seq_lens_cpu.numel() > 0

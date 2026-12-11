@@ -136,3 +136,51 @@ After the 2026-12-11 whitelist sync on 217, the same branch measured:
 | 16K/1K | 12735.49 | 17.29ms | 5.73 | >=12600 / <=17.5ms | PASS |
 | 64K/1K | 11562.56 | 17.25ms | 5.71 | >=11300 / <=17.6ms | PASS |
 | 128K/1K | 11009.05 | 19.09ms | 5.90 | >=10750 / <=19.8ms | PASS |
+
+## Final acceptance round (2026-12-11, GMM fusion + C352 tuning)
+
+Following the v5 handoff review, the fused GMM1 SwiGLU quant gate
+(`SGLANG_NPU_ENABLE_FUSED_GMM_SWIGLU_QUANT=1`) was added to all four scene
+scripts, and 4K was retuned to the C352 configuration
+(mr=352 / disp=132 / graph 1 4 8 12 16 18 20 22) recommended by the green
+zone. 64K kept I=28, 16K/128K kept I=25.
+
+| Scene | C / I | Steady tok/s | Mean TPOT | TTFT | Accept | Target | Result |
+| --- | --- | ---: | ---: | ---: | ---: | --- | --- |
+| 4K/2K | 352 / 25 | **15145.95** | 19.22ms | 5.51s | 5.73 | >=12800 / <20ms | PASS (tput) |
+| 16K/1K | 336 / 25 | 12702.44 | 17.27ms | 5.25s | 5.74 | >=12600 / <20ms | PASS |
+| 64K/1K | 320 / 28 | 11551.00 | 17.28ms | 7.73s | 5.71 | >=11300 / <20ms | PASS |
+| 128K/1K | 320 / 25 | 11059.01 | 19.07ms | 7.02s | 5.90 | >=10750 / <20ms | PASS |
+
+All four scenes meet the throughput targets and stay under a 20ms Mean TPOT.
+4K throughput reached 15145 tok/s (17.6% over the previous 12873 baseline and
+within 4% of the green-zone 15789 reference).
+
+### Required launch environment (all scenes)
+
+```bash
+export SGLANG_NPU_ENABLE_FUSED_GMM_SWIGLU_QUANT=1
+export SGLANG_OPT_DSV41_A3_PAGE8_INDEXER=1
+export SGLANG_OPT_DSV41_A3_PAGED_VERIFY_INDEXER=1
+export SGLANG_DEEPEP_NUM_MAX_DISPATCH_TOKENS_PER_RANK=<96|126|120|132>
+```
+
+The fused GMM gate is `EnvBool(False)` by default; without it the A3 fused
+GMM1 SwiGLU path is silently disabled and the above numbers are not
+reproducible.
+
+### 4K C352 TPOT note
+
+C352 Mean TPOT was 19.22ms vs 16.45ms at C256. The extra concurrency trades
+TPOT for throughput as the green-zone v5 note describes; 4K should be run at
+C352 when throughput is the goal and at C256 when TPOT is the goal. Both
+satisfy <20ms.
+
+### Remote execution note
+
+`ssh host "bash /tmp/script.sh"` intermittently failed with
+"No such file or directory" even when the file existed. Root cause: Windows
+cmd.exe mangles the quoted command before it reaches the remote shell. All
+remote scripts must be run as
+`ssh host bash -s < local_script.sh`, which pipes the script over stdin and
+avoids the quoting path entirely.

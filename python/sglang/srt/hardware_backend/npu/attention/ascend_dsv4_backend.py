@@ -3,6 +3,7 @@ from __future__ import annotations
 import functools
 import logging
 import math
+import os
 from contextlib import contextmanager
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Optional
@@ -10,6 +11,8 @@ from typing import TYPE_CHECKING, Optional
 import torch
 import torch.nn.functional as F
 import torch_npu
+import triton
+import triton.language as tl
 from sgl_kernel_npu.operators import attention as npu_attention_ops
 from sgl_kernel_npu.operators import data_move as npu_data_move_ops
 from sgl_kernel_npu.operators import indexer as npu_indexer_ops
@@ -53,6 +56,8 @@ from sglang.srt.speculative.ragged_verify import (
 )
 from sglang.srt.speculative.spec_info import SpecInputType
 from sglang.srt.state_capturer.indexer_topk import maybe_capture_indexer_topk
+
+_PAGE8_ENABLED = os.getenv("SGLANG_OPT_DSV41_A3_PAGE8_INDEXER", "0") == "1"
 
 if TYPE_CHECKING:
     from sglang.srt.layers.radix_attention import RadixAttention
@@ -313,6 +318,46 @@ def _build_explicit_state_block_table(
         state_locs.to(torch.int32),
         state_pool.dummy_state_loc,
     ).contiguous()
+
+
+@triton.jit
+def _zero_invalid_attention_kernel(
+    output,
+    slots,
+    result,
+    HIDDEN: tl.constexpr,
+    PAGE: tl.constexpr,
+    TILE: tl.constexpr,
+):
+    row = tl.program_id(0)
+    col = tl.program_id(1) * TILE + tl.arange(0, TILE)
+    value = tl.load(output + row * HIDDEN + col)
+    slot = tl.load(slots + row)
+    value = tl.where(slot >= PAGE, value, tl.full((TILE,), 0, tl.bfloat16))
+    tl.store(result + row * HIDDEN + col, value)
+
+
+def _zero_invalid_attention(output, slots, page, tile=8192):
+    if (
+        output.ndim != 3
+        or output.shape[1:] != (64, 512)
+        or not output.is_contiguous()
+        or not slots.is_contiguous()
+        or output.dtype != torch.bfloat16
+        or slots.dtype not in (torch.int32, torch.int64)
+        or output.device.type != "npu"
+        or output.device != slots.device
+        or slots.shape != (output.shape[0],)
+    ):
+        return output.masked_fill(~(slots >= page)[:, None, None], 0)
+    rows = output.shape[0]
+    if rows == 0:
+        return output
+    result = torch.empty_like(output)
+    _zero_invalid_attention_kernel[(rows, 32768 // tile)](
+        output, slots, result, 32768, page, tile
+    )
+    return result
 
 
 def _build_cycle_state_block_table(req_pool_indices: torch.Tensor) -> torch.Tensor:
@@ -1516,6 +1561,7 @@ class LowRatioCompressAscendBackendMixin:
             ):
                 # Publishers can reuse the storage while replacing its contents.
                 fm.dsv41_a3_candidate_page_plan = None
+                fm.dsv41_a3_page8_plan = None
         elif indexer.uses_candidates:
             topk = self._dsv41_index_qsli_topk(layer, x, q_lora, pos, forward_batch)
         else:
@@ -1813,6 +1859,24 @@ class LowRatioCompressAscendBackendMixin:
                     and block_table.shape[0] == kv_lengths.numel()
                     and block_table.shape[1] > 0
                 ):
+                    if _PAGE8_ENABLED:
+                        from sglang.srt.hardware_backend.npu.attention.paged_indexer_page8 import (
+                            score_eight,
+                        )
+                        from sglang.srt.hardware_backend.npu.attention.paged_indexer_page8_plan import (
+                            prepare_pages as prepare_page8,
+                        )
+
+                        cached = getattr(fm, "dsv41_a3_page8_plan", None)
+                        if cached is None or cached[0] is not candidate_indices:
+                            cached = (
+                                candidate_indices,
+                                prepare_page8(
+                                    candidate_indices, cu_q, kv_lengths, block_table
+                                ),
+                            )
+                            fm.dsv41_a3_page8_plan = cached
+                        return score_eight(q_packed, k, w, cached[1], topk).view(t, -1)
                     plan = fm.dsv41_a3_candidate_page_plan
                     if plan is None or plan.num_key_pages != k.shape[0]:
                         plan = build_a3_candidate_page_plan(
@@ -2405,11 +2469,13 @@ class LowRatioCompressAscendBackendMixin:
             )
             # Padded graph rows have no real cache slot, even if an operator
             # leaves the result of a zero-length request unspecified.
-            live = (
-                forward_batch.out_cache_loc.reshape(-1)[: attention_q.shape[0]]
-                >= self.page_size
-            )
-            attn_out = attn_out.masked_fill(~live[:, None, None], 0)
+            slots = forward_batch.out_cache_loc.reshape(-1)[: attention_q.shape[0]]
+            if forward_batch.forward_mode.is_target_verify():
+                attn_out = _zero_invalid_attention(attn_out, slots, self.page_size)
+            else:
+                attn_out = attn_out.masked_fill(
+                    ~(slots >= self.page_size)[:, None, None], 0
+                )
             if attn_out.shape[0] < q.shape[0]:
                 attn_out = F.pad(
                     attn_out, (0, 0, 0, 0, 0, q.shape[0] - attn_out.shape[0])
@@ -3094,8 +3160,10 @@ class DeepseekV4AscendAttnBackend(
         self._dsv41_a3_paged_extend_indexer = (
             envs.SGLANG_OPT_DSV41_A3_PAGED_EXTEND_INDEXER.get() and is_npu_arch22()
         )
+        # The v4 page-8 entry replaces the paged V2 scorer; opt it into the
+        # same verify gate so either switch enables the candidate path.
         self._dsv41_a3_paged_verify_indexer = (
-            envs.SGLANG_OPT_DSV41_A3_PAGED_VERIFY_INDEXER.get()
+            envs.SGLANG_OPT_DSV41_A3_PAGED_VERIFY_INDEXER.get() or _PAGE8_ENABLED
         )
         # A candidate publisher is only useful with a later consumer layer;
         # resolved lazily because a draft worker empties the ratio list below.

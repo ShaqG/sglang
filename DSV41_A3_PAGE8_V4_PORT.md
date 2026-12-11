@@ -85,3 +85,54 @@ prefix hit is part of the measured path.
 - The branch is not a replacement for the `209` attention-strict overlay. The
   report's `209` replay is useful as a reference, but that overlay depends on
   metadata hooks this branch no longer carries.
+
+## Overlay whitelist requirement (217 incident)
+
+The portable phase9 `mega_prepare_fused.py` shipped in some overlays only
+accepts `capacity in (120, 256)`. The branch version accepts
+`96, 120, 126, 132, 144, 192, 256`.
+
+If the overlay whitelist is narrower than the branch whitelist, `run_mega_moe`
+silently falls back to `prepare_inputs_reference` for every scene whose
+`SGLANG_DEEPEP_NUM_MAX_DISPATCH_TOKENS_PER_RANK` is not in the overlay list.
+This cost roughly 4-6% steady throughput on 4K, 16K and 128K while 64K (120)
+kept the fused fast path, which made the branch look scene-specific.
+
+Before starting the pure-D scenes, check the overlay and sync it if needed:
+
+```bash
+grep -n "capacity not in" \
+  profiles/pure-d-b060-portable/runtime/phase9/mega_prepare_fused.py
+```
+
+It must print:
+
+```text
+capacity not in (96, 120, 126, 132, 144, 192, 256)
+```
+
+If it prints a narrower tuple, replace it with the full tuple and refresh
+`runtime/SHA256SUMS`, because the portable package verifies hashes at startup:
+
+```bash
+python3 - <<'PY'
+from pathlib import Path
+import hashlib
+root = Path("profiles/pure-d-b060-portable/runtime")
+names = [line.split("  ", 1)[1] for line in (root / "SHA256SUMS").read_text().splitlines()]
+lines = []
+for name in names:
+    h = hashlib.sha256((root / name).read_bytes()).hexdigest()
+    lines.append(f"{h}  {name}")
+(root / "SHA256SUMS").write_text("\n".join(lines) + "\n")
+PY
+```
+
+After the 2026-12-11 whitelist sync on 217, the same branch measured:
+
+| Scene | Steady tok/s | Mean TPOT | Accept | Target | Result |
+| --- | ---: | ---: | ---: | --- | --- |
+| 4K/2K | 13002.76 | 16.45ms | 5.57 | >=12800 / <=16.5ms | PASS |
+| 16K/1K | 12735.49 | 17.29ms | 5.73 | >=12600 / <=17.5ms | PASS |
+| 64K/1K | 11562.56 | 17.25ms | 5.71 | >=11300 / <=17.6ms | PASS |
+| 128K/1K | 11009.05 | 19.09ms | 5.90 | >=10750 / <=19.8ms | PASS |

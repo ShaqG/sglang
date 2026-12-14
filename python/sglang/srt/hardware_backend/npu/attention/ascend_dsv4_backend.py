@@ -35,7 +35,9 @@ from sglang.srt.hardware_backend.npu.attention.dsv41_a3_paged_indexer import (
     A3_INDEX_PAGE_SIZE,
     build_a3_candidate_page_plan,
     gather_a3_page_starts,
+    is_short_a3_extend,
     score_a3_candidate_pages,
+    score_a3_hot_extend,
 )
 from sglang.srt.hardware_backend.npu.dsv4.dsv4_rope import Dsv4NpuRoPE, rope_cos_sin
 from sglang.srt.hardware_backend.npu.dsv4.npu_request_window import (
@@ -80,6 +82,26 @@ if TYPE_CHECKING:
     from sglang.srt.model_executor.model_runner import ModelRunner
 
 logger = logging.getLogger(__name__)
+
+_CONST_ARANGE_CACHE: dict[tuple, torch.Tensor] = {}
+
+
+def _cached_const_arange(
+    length: int,
+    *,
+    start: int = 0,
+    dtype: torch.dtype = torch.int64,
+    device: torch.device | str | None = None,
+) -> torch.Tensor:
+    """Reuse read-only aranges so graphs do not re-create them every step."""
+    key = (length, start, dtype, str(device))
+    tensor = _CONST_ARANGE_CACHE.get(key)
+    if tensor is None:
+        tensor = torch.arange(start, start + length, dtype=dtype, device=device)
+        _CONST_ARANGE_CACHE[key] = tensor
+    return tensor
+
+
 
 
 # Ascend 950 kv-quant KV layout: nope is quantized in groups of 64 and the RoPE half is
@@ -1956,6 +1978,29 @@ class LowRatioCompressAscendBackendMixin:
                     )
                     fm.dsv41_a3_candidate_page_plan = plan
                 if plan is not None:
+                    if (
+                        self._dsv41_a3_paged_extend_indexer
+                        and is_short_a3_extend(
+                            forward_batch.extend_prefix_lens_cpu,
+                            forward_batch.extend_seq_lens_cpu,
+                            t,
+                        )
+                        and not torch.npu.is_current_stream_capturing()
+                    ):
+                        return score_a3_hot_extend(
+                            ops.indexer,
+                            ops.sparse_indexer,
+                            q_packed,
+                            k,
+                            w,
+                            candidate_indices,
+                            plan,
+                            self._dsv4_index_topk,
+                            {
+                                **kwargs,
+                                "candidate_block_size": indexer.candidate_block_size,
+                            },
+                        )
                     return score_a3_candidate_pages(
                         ops.indexer, q_packed, k, w, plan, self._dsv4_index_topk
                     )
@@ -3544,13 +3589,17 @@ class DeepseekV4AscendAttnBackend(
                 context_lens = (seq_lens.to(torch.int32) - start).clamp(min=0)
 
         positions = torch.full((bs, width), -1, dtype=torch.int32, device=device)
-        window_col = torch.arange(swa_window, dtype=torch.int32, device=device)
+        window_col = _cached_const_arange(
+            swa_window, dtype=torch.int32, device=device
+        )
         window_pos = start.unsqueeze(1) + window_col
         window_valid = window_col.unsqueeze(0) < context_lens.unsqueeze(1)
         positions[:, :swa_window] = torch.where(window_valid, window_pos, -1)
 
-        block_off = torch.arange(block_size, dtype=torch.int32, device=device)
-        block_row = torch.arange(bs, device=device).unsqueeze(1)
+        block_off = _cached_const_arange(
+            block_size, dtype=torch.int32, device=device
+        )
+        block_row = _cached_const_arange(bs, device=device).unsqueeze(1)
         positions[block_row, context_lens.unsqueeze(1) + block_off] = (
             seq_lens.unsqueeze(1) + block_off
         )

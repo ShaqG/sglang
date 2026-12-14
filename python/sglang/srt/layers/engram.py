@@ -92,6 +92,26 @@ from sglang.srt.utils import is_cuda, is_gfx95_supported, is_hip, is_npu
 
 logger = logging.getLogger(__name__)
 
+_CONST_ARANGE_CACHE: dict[tuple, torch.Tensor] = {}
+
+
+def _cached_const_arange(
+    length: int,
+    *,
+    start: int = 0,
+    dtype: torch.dtype = torch.int64,
+    device: torch.device | str | None = None,
+) -> torch.Tensor:
+    """Reuse read-only aranges so graphs do not re-create them every step."""
+    key = (length, start, dtype, str(device))
+    tensor = _CONST_ARANGE_CACHE.get(key)
+    if tensor is None:
+        tensor = torch.arange(start, start + length, dtype=dtype, device=device)
+        _CONST_ARANGE_CACHE[key] = tensor
+    return tensor
+
+
+
 
 _MILLER_RABIN_WITNESSES = (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37)
 
@@ -436,7 +456,7 @@ class EngramHasher(nn.Module):
             starts = forward_batch.extend_start_loc.to(torch.int64)
             lens_cpu = forward_batch.extend_seq_lens_cpu
             row = torch.repeat_interleave(
-                torch.arange(bs, device=device),
+                _cached_const_arange(bs, device=device),
                 lens,
                 # The host total skips the device sum's sync.
                 output_size=sum(lens_cpu) if lens_cpu is not None else None,
@@ -528,13 +548,13 @@ class EngramHasher(nn.Module):
         num_tokens = input_ids.shape[0]
         device = input_ids.device
         input_ids = input_ids.to(torch.int64)
-        shifts = torch.arange(n, device=device)
+        shifts = _cached_const_arange(n, device=device)
         if kmode == MODE_DECODE:
             tokens = torch.cat(
                 [input_ids.unsqueeze(-1), history.to(torch.int64).flip(-1)], dim=-1
             )
         else:
-            t = torch.arange(num_real, device=device)
+            t = _cached_const_arange(num_real, device=device)
             if kmode == MODE_VERIFY:
                 row = t // block
                 offset = t - row * block

@@ -1884,7 +1884,11 @@ class LowRatioCompressAscendBackendMixin:
         )
 
     def _dsv41_use_candidate_pages(self, forward_batch, rows):
-        if not (self._dsv41_a3_paged_indexer or self._dsv41_a3_paged_verify_indexer) or not rows:
+        if not (
+            self._dsv41_a3_paged_indexer
+            or self._dsv41_a3_paged_verify_indexer
+            or self._dsv41_a3_paged_extend_indexer
+        ) or not rows:
             return False
         if getattr(self.forward_metadata, "dsv41_cp_kv_lens", None) is not None:
             return False

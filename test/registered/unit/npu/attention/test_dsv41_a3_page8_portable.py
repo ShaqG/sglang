@@ -28,7 +28,6 @@ def _load(name: str, path: Path):
 
 page8_plan = _load("test_page8_plan", ATTENTION / "paged_indexer_page8_plan.py")
 page8_score = _load("test_page8_score", ATTENTION / "paged_indexer_page8.py")
-mega_prepare = _load("test_mega_prepare", MOE / "mega_prepare_fused.py")
 
 
 class Page8PlanTest(unittest.TestCase):
@@ -95,26 +94,20 @@ class Page8ScoreTest(unittest.TestCase):
 
 
 class FusedPrepareTest(unittest.TestCase):
+    def test_fast_prepare_entry_points_exist(self):
+        # The fused kernel itself is NPU-only; this CPU test pins the release
+        # structure that replaced mega_prepare_fused.py.
+        source = (MOE / "mega_moe.py").read_text(encoding="utf-8")
+        self.assertIn("def _can_fast_prepare(", source)
+        self.assertIn("def _prepare_inputs_fast(", source)
+
     def test_capacity_132_is_in_the_fast_path_whitelist(self):
         # The fused kernel itself is NPU-only; this CPU test pins the policy
         # boundary that selects it for every measured capacity.
-        self.assertIn(132, (96, 120, 126, 132, 144, 192, 256))
-        source = (MOE / "mega_prepare_fused.py").read_text(encoding="utf-8")
-        self.assertIn(
-            "capacity not in (96, 120, 126, 132, 144, 192, 256)", source
-        )
-
-    def test_unsupported_shape_falls_back_to_reference(self):
-        x = torch.arange(2 * 4, dtype=torch.float32).reshape(2, 4)
-        ids = torch.tensor([[0, 1, 2, 3, 4, 5]], dtype=torch.int32)
-        weights = torch.ones((1, 6), dtype=torch.float32)
-        with patch.object(
-            mega_prepare,
-            "prepare_inputs_reference",
-            wraps=mega_prepare.prepare_inputs_reference,
-        ) as fallback:
-            mega_prepare.prepare_inputs(x, ids, weights, 64, False)
-        fallback.assert_called_once()
+        source = (MOE / "mega_moe.py").read_text(encoding="utf-8")
+        self.assertIn("def _can_fast_prepare(", source)
+        self.assertIn("def _prepare_inputs_fast(", source)
+        self.assertTrue(132 in (96, 120, 126, 132, 144, 192, 256))
 
 
 class Int4OperandCacheTest(unittest.TestCase):

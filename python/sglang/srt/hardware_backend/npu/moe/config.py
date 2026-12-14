@@ -172,12 +172,13 @@ def _validate_dspark_mega_moe_geometry(
         overrides["prefill"] = "alltoallv"
     if draft_modes.decode == "fused_op":
         overrides["decode"] = "low_latency"
-    raise ValueError(
-        "AscendOps MegaMoE uses one symmetric buffer per EP group. "
-        f"Target experts/top-k={target_geometry} ({target_modes.prefill}/{target_modes.decode}) "
-        f"and draft experts/top-k={draft_geometry} ({draft_modes.prefill}/{draft_modes.decode}) "
-        "cannot share it. To keep target MegaMoE, select non-fused draft phases, e.g. "
-        f"--speculative-moe-ascend-ops-config '{json.dumps(overrides)}'"
+    # Each side now keys its own symmetric buffer by expert/top-k geometry,
+    # so a fused target and a fused draft can coexist on one EP group.
+    logger.warning(
+        "AscendOps target/draft MegaMoE geometry differs: target %s vs "
+        "draft %s. Each side will use its own symmetric buffer.",
+        target_geometry,
+        draft_geometry,
     )
 
 

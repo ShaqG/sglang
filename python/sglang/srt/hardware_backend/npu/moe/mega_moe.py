@@ -62,9 +62,6 @@ def _get_symm_buffer(layer, x, config, state, quant_mode, quant_dtype, is_arch35
     layer's dispatcher so the forward path does not rebuild it per layer.
     """
     dispatcher = getattr(layer, "dispatcher", None)
-    buffer = getattr(dispatcher, "_mega_moe_symm_buffer", None)
-    if buffer is not None:
-        return buffer
 
     buffers = get_buffer(_BUFFER_NAME, dict)
     geometry = dict(
@@ -76,7 +73,17 @@ def _get_symm_buffer(layer, x, config, state, quant_mode, quant_dtype, is_arch35
         dispatch_quant_out_dtype=quant_dtype,
     )
     capacity = state.buffer_capacity
-    registered = buffers.get(state.group)
+    # The target and the speculative draft share one EP group but can have
+    # different expert/top-k geometry and dispatch quantization. Key the
+    # buffer by the full geometry so each side owns its own registration.
+    key = (
+        state.group,
+        quant_mode,
+        quant_dtype,
+        geometry["num_experts"],
+        geometry["num_topk"],
+    )
+    registered = buffers.get(key)
     if registered is None:
         # The CANN provider looks up an initialized HCCL communicator.
         backend = state.group._get_backend(x.device)
@@ -90,7 +97,7 @@ def _get_symm_buffer(layer, x, config, state, quant_mode, quant_dtype, is_arch35
             max_recv_token_num=0,
             **geometry,
         )
-        buffers[state.group] = _BufferRegistration(buffer, geometry, capacity)
+        buffers[key] = _BufferRegistration(buffer, geometry, capacity)
     else:
         buffer = registered.handle
         capacity_fits = (
@@ -107,8 +114,6 @@ def _get_symm_buffer(layer, x, config, state, quant_mode, quant_dtype, is_arch35
                 "For a speculative draft, select compatible phases with "
                 "--speculative-moe-ascend-ops-config."
             )
-    if dispatcher is not None:
-        dispatcher._mega_moe_symm_buffer = buffer
     return buffer
 
 
@@ -196,10 +201,19 @@ def prepare_mega_moe_arch22_weights(
     weight = getattr(layer, f"{prefix}_weight")
     source = weight.data if transposed else weight.data.transpose(1, 2)
     source = source.contiguous()
+    # CANN MegaMoE accepts ND for BF16 and requires FRACTAL_NZ only for
+    # INT8/INT4. Keep the expert container, but skip the NZ cast so the
+    # speculative draft keeps its native layout.
+    bf16_experts = source.dtype in (torch.bfloat16, torch.float16)
     if source.storage_offset() or source.untyped_storage().nbytes() > source.nbytes:
         # Give a contiguous slice its own storage before casting the expert batch.
         source = source.clone()
-    stacked = torch_npu.npu_format_cast(source, int(NPUACLFormat.ACL_FORMAT_FRACTAL_NZ))
+    if bf16_experts:
+        stacked = source.clone()
+    else:
+        stacked = torch_npu.npu_format_cast(
+            source, int(NPUACLFormat.ACL_FORMAT_FRACTAL_NZ)
+        )
     name = f"_mega_moe_{prefix}_weights"
     prepared = getattr(layer, name, None)
     if prepared is None:

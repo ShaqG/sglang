@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# HTTP benchmark for scenario 128k, concurrency 6, 0% cache.
+# HTTP benchmark for scenario 128k, concurrency 8, 0% cache.
 set -euo pipefail
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 cd "$SCRIPT_DIR"

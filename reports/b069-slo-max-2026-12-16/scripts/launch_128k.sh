@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 128K/1K service: concurrency 6, 0% cache, context length 262144
+# 128K/1K service: concurrency 8, 0% cache, context length 262144
 # Self-contained B069 service startup script. No shared env script is required.
 # Image: swr.cn-southwest-2.myhuaweicloud.com/base_image/dockerhub/lmsysorg/sglang:cann9.2.0-950-B069
 # Model: /home/weight/DeepSeek-V4.1-Flash-1017

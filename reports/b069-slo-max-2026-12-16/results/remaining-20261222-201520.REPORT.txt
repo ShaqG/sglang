@@ -1,0 +1,4 @@
+NIGHT VERIFY SUMMARY (B069, 8x Ascend 950DT)
+case                              routing  c   n  TTFTavg(s) TTFTmax(s) TPOTavg(ms) TPOTmax(ms) out_tok/s out/card  meanSLO  reqSLO  violations
+strict-64k-c8                     balanced  8  32     14.117     17.778       19.40       43.95    236.23     29.53     True    True    0/32
+strict-128k-c6                    balanced  6  24     26.194     28.990       14.46       18.92    148.56     18.57     True    True    0/24

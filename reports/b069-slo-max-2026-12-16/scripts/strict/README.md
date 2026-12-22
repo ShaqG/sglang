@@ -30,7 +30,7 @@ The 2026-12-22 measured results in issue #1 were produced by these offline in-pr
 
 ## Layout on 192.168.45.97
 
-Copy this directory to `/home/sjs/bench/night/` on the host. Because `/home/sjs` is mounted into `sjs-b069` at `/run/sjs`, the scripts are visible inside the container at `/run/sjs/bench/night/`.
+Place `launch_strict_*.sh`, `bench_strict_*.sh`, and `bench_strict_http.py` in `/run/sjs/bench/night/` inside the container (on the host that is `/home/sjs/bench/night/`).
 
 ## Run (container side)
 

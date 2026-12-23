@@ -2309,6 +2309,13 @@ class Envs:
     # holds extra HBM across the front layers and contends with compute for
     # AIV cores.
     SGLANG_NPU_ENGRAM_OFFLOAD_PREFETCH = EnvBool(False)
+    # Also run each Engram layer's WKV projection on an Engram side stream,
+    # after that layer's offload gather and before the main-stream gate.
+    SGLANG_NPU_ENGRAM_WKV_SIDE_STREAM = EnvBool(False)
+    # Put the side-stream WKV on the prefetch stream instead of a separate
+    # compute stream. The FIFO order then trades later-layer gather latency
+    # for one fewer stream; use it to A/B the two-stream layout.
+    SGLANG_NPU_ENGRAM_WKV_SHARE_GATHER_STREAM = EnvBool(False)
     # Fused triton encode + staged-row dequant around the vendor entry_gather
     # (A5 e4m3 codes; see engram_offload_lookup.py). Set false to restore the
     # eager encode_ids/dequant torch chain.

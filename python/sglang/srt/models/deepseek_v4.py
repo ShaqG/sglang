@@ -5223,6 +5223,14 @@ class DeepseekV4Model(nn.Module):
                 "decoder SWA bounded replay tail misses prompt-logprob rows"
             )
 
+    def _engram_prefetch_stream(self):
+        """The shared Engram offload stream, when an offload layer exists."""
+        for engram_layer_id in self.engram_layout.layer_ids:
+            engram = self.layers[engram_layer_id].engram
+            if engram is not None:
+                return engram.prefetch_stream()
+        return None
+
     def _engram_hash_stream(self, forward_batch: ForwardBatch):
         """The Engram offload side stream to hash on, or None to hash inline.
 
@@ -5257,6 +5265,18 @@ class DeepseekV4Model(nn.Module):
         cp_extend = (
             is_cp_active(forward_batch) and forward_batch.forward_mode.is_extend()
         )
+        if (
+            self.engram_hasher is not None
+            and forward_batch.forward_mode.is_extend()
+            and envs.SGLANG_NPU_ENGRAM_OFFLOAD_PREFETCH.get()
+            and not is_in_breakable_cuda_graph()
+        ):
+            # A prior decode/verify committed request history on the offload
+            # stream. Join it before eager extend hashes or commits on the
+            # main stream; the gather tail behind the commit is harmless.
+            prefetch_stream = self._engram_prefetch_stream()
+            if prefetch_stream is not None:
+                torch.npu.current_stream().wait_stream(prefetch_stream)
         # With the offload prefetch path enabled, decode/verify hashes the
         # n-grams on the Engram side stream itself and chains every layer's
         # gather behind it: the hash kernel (an AIV load that otherwise heads
@@ -5310,10 +5330,15 @@ class DeepseekV4Model(nn.Module):
                     fell_back = False
                     for engram_layer_id in self.engram_layout.layer_ids:
                         engram = self.layers[engram_layer_id].engram
-                        if engram is not None and not engram.prefetch(
+                        if engram is None:
+                            continue
+                        if not engram.prefetch(
                             hash_ids[:, engram.layer_hash_index], forward_batch
                         ):
                             fell_back = True
+                        # Side-stream WKV is opportunistic: this is a no-op
+                        # when the gather fell back or staged rows are used.
+                        engram.prefetch_wkv(forward_batch)
                     if fell_back:
                         # A layer must gather inline on the main stream
                         # (staged rows, frozen-buffer overflow, ...); that
@@ -5337,9 +5362,8 @@ class DeepseekV4Model(nn.Module):
             for engram_layer_id in self.engram_layout.layer_ids:
                 engram = self.layers[engram_layer_id].engram
                 if engram is not None:
-                    engram.prefetch(
-                        hash_ids[:, engram.layer_hash_index], forward_batch
-                    )
+                    engram.prefetch(hash_ids[:, engram.layer_hash_index], forward_batch)
+                    engram.prefetch_wkv(forward_batch)
         tail = None
         if (
             self.late_layer_start is not None

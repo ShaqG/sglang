@@ -2407,7 +2407,7 @@ class Engram(nn.Module):
         if pending is None:
             return None
         self._kv_pending = None
-        kv, event, shape = pending
+        kv, event, shape, _gather_keepalive = pending
         current = current_device_stream(kv.device)
         # Even a rejected projection must finish before an inline lookup can
         # reuse this layer's staging buffers, or a captured fork can close.

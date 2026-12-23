@@ -697,13 +697,18 @@ class NpuEngramOffloadBackend:
             if envs.SGLANG_NPU_ENGRAM_WKV_SHARE_GATHER_STREAM.get()
             else self._manager.compute_stream()
         )
+        keepalive = None
         if stream != gather:
             stream.wait_event(ready)
-            if not is_device_stream_capturing(rows.device):
+            if is_device_stream_capturing(rows.device):
+                # The NPU graph pool can reuse this block for the next gather
+                # while WKV is still reading it. Keep it until the join.
+                keepalive = rows
+            else:
                 rows.record_stream(stream)
         with torch.npu.stream(stream):
             kv = project(rows.flatten(-2))
-            return kv, stream.record_event(), shape
+            return kv, stream.record_event(), shape, keepalive
 
     def _gather_now(self, indices: torch.Tensor) -> torch.Tensor:
         assert self._finalized, "engram offload rows are not flushed yet"

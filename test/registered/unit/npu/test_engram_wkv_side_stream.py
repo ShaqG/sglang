@@ -2,6 +2,7 @@
 
 import contextlib
 import unittest
+import weakref
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -200,14 +201,30 @@ class TestEngramWkvSideStream(CustomTestCase):
 
     def test_capture_has_event_dependencies_without_record_stream(self):
         layer = self.layer()
+        backend = layer.embed._offload_backend
+        gather = backend._gather_now
+
+        def track_rows(ids):
+            rows = gather(ids)
+            refs.append(weakref.ref(rows))
+            return rows
+
+        refs = []
         with (
+            patch.object(backend, "_gather_now", track_rows),
             patch.object(
                 engram_offload, "is_device_stream_capturing", return_value=True
             ),
             patch.object(engram_mod, "is_device_stream_capturing", return_value=True),
         ):
             layer.prefetch(self.ids, self.batch)
+            # A second gather must not be able to reuse the first WKV input.
+            second = self.layer(1)
+            second.prefetch(self.ids, self.batch)
+            self.assertIsNotNone(refs[0]())
             self.forward_layer(layer, self.ids)
+            self.assertIsNone(refs[0]())
+            self.forward_layer(second, self.ids)
         self.assertEqual(self.npu.records, [])
         self.assertIn("side1:wait(side0:gather0)", self.npu.ops)
         self.assertIn("main:wait(side1:wkv0)", self.npu.ops)

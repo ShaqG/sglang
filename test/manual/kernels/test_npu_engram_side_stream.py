@@ -3,8 +3,8 @@
 Run in the serving environment with the MemFabric kernels configured:
     python test/manual/kernels/test_npu_engram_side_stream.py --device 0
 
-Checks eager and captured two-layer lookups with changing IDs. Uses BF16
-projections and synthetic hash IDs to isolate stream ordering from model math.
+Checks eager and captured two-layer lookups with changing IDs. Use full-width
+BF16 projections so the next gather can overlap the previous WKV's input reads.
 """
 
 import argparse
@@ -19,17 +19,19 @@ from sglang.srt.environ import envs
 from sglang.srt.hardware_backend.npu.modules import engram_offload as offload
 from sglang.srt.layers.engram import Engram, EngramEmbedding, EngramLayout
 
-_ROWS = 4096
+_ROWS = 8192
 _DIM = 256
-_COLS = 4
-_LAYOUT = EngramLayout(
-    max_ngram_size=3,
-    layer_ids=(1, 14),
-    num_embeddings=(_ROWS, _ROWS),
-    primes=(((997, 991), (983, 977)), ((971, 967), (953, 947))),
-    n_heads=2,
-    head_dim=_DIM,
+_LAYOUT = EngramLayout.from_config(
+    SimpleNamespace(
+        engram_layer_ids=[1, 14],
+        engram_max_ngram_size=4,
+        engram_n_heads=8,
+        engram_vocab_size=97,
+        engram_num_embeddings=[_ROWS, _ROWS],
+        engram_head_dim=_DIM,
+    )
 )
+_COLS = (_LAYOUT.max_ngram_size - 1) * _LAYOUT.n_heads
 
 
 def make_layer(layer_id, index):
@@ -50,7 +52,7 @@ def make_layer(layer_id, index):
     torch.nn.Module.__init__(layer)
     layer.embed = embed
     layer.layer_hash_index = index
-    weight = torch.randn(_COLS * _DIM, 512, device="npu", dtype=torch.bfloat16)
+    weight = torch.randn(_COLS * _DIM, 5120 * 5, device="npu", dtype=torch.bfloat16)
     layer.wkv = lambda rows: (rows @ weight, None)
     return layer
 

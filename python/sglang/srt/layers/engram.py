@@ -344,6 +344,7 @@ class EngramHasher(nn.Module):
             )
         self.image_token_id: Optional[int] = None
         self.history: Optional[torch.Tensor] = None
+        self.offload_stream = None
         self.pad_row = 0
         # Host copies of the hash buffers, for windows built on the CPU.
         self._cpu_hash_params: Optional[tuple[torch.Tensor, ...]] = None
@@ -1367,6 +1368,14 @@ class EngramTableBackend(Protocol):
     def gather(self, indices: torch.Tensor) -> torch.Tensor:
         """indices [..., n_hash_cols] -> bf16 [..., n_hash_cols, head_dim]."""
 
+    def prefetch(self, indices: torch.Tensor) -> bool: ...
+
+    def prefetch_stream(self): ...
+
+    def side_stream_enabled(self) -> bool: ...
+
+    def project_prefetched(self, project): ...
+
 
 def _engram_column_exchange_phase(
     config: EngramConfig, columns_per_rank: Optional[int]
@@ -1808,29 +1817,20 @@ class EngramEmbedding(nn.Module):
         """The stream the offload lookups prefetch on, when they do.
 
         The model hashes the n-grams on the returned stream ahead of the
-        per-layer gathers (decode/verify only), so the hash kernel also
+        per-layer gathers, so the hash kernel also
         hides under the dense layers in front of the first Engram layer.
         """
         if self._offload_backend is None:
             return None
         return self._offload_backend.prefetch_stream()
 
-    def compute_stream(self) -> Optional["torch.npu.Stream"]:
-        """The side stream reserved for this layer's WKV projection."""
-        if self._offload_backend is None:
-            return None
-        return self._offload_backend.compute_stream()
+    def side_stream_enabled(self) -> bool:
+        backend = self._offload_backend
+        return backend is not None and backend.side_stream_enabled()
 
-    def pending_prefetch(self):
-        """This layer's deferred gather, or None when it was not prefetched."""
-        if self._offload_backend is None:
-            return None
-        return self._offload_backend.pending_prefetch()
-
-    def record_prefetch_for_stream(self, stream) -> None:
-        """Record this layer's deferred gather as used on ``stream``."""
-        if self._offload_backend is not None:
-            self._offload_backend.record_prefetch_for_stream(stream)
+    def project_prefetched(self, project):
+        assert self._offload_backend is not None
+        return self._offload_backend.project_prefetched(project)
 
     def _owned_rows(self, indices: torch.Tensor) -> torch.Tensor:
         """Rows of `indices` this rank's shard holds, zero for the rest."""
@@ -2401,61 +2401,21 @@ class Engram(nn.Module):
                 )
         return self._weight_fused
 
-    def prefetch_wkv(self, forward_batch: Optional[ForwardBatch] = None) -> bool:
-        """Project this layer's already prefetched rows on an Engram stream.
-
-        Called immediately after ``prefetch`` while the main stream continues
-        through the layers before this Engram. The WKV joins the main stream
-        only in ``forward``, right before its gate. Returns False when side-
-        stream WKV is disabled, this forward uses staged rows, or no deferred
-        rows are ready; forward then falls back to an inline projection.
-        """
-        self._kv_pending = None
-        if not envs.SGLANG_NPU_ENGRAM_WKV_SIDE_STREAM.get():
-            return False
-        if self.embed.staged_by_scheduler or (
-            forward_batch is not None and forward_batch.engram_staged_rows is not None
-        ):
-            return False
-        pending = self.embed.pending_prefetch()
-        if pending is None:
-            return False
-        emb, event, shape = pending
-        caller_stream = current_device_stream(emb.device)
-        if envs.SGLANG_NPU_ENGRAM_WKV_SHARE_GATHER_STREAM.get():
-            stream = self.embed.prefetch_stream()
-        else:
-            stream = self.embed.compute_stream()
-            if stream is None:
-                return False
-        if event is not None:
-            stream.wait_event(event)
-        elif caller_stream is not stream:
-            # A fallback gather runs on the caller stream after the hash join;
-            # serialize a side-stream projection behind it before reusing rows.
-            stream.wait_stream(caller_stream)
-        with torch.npu.stream(stream):
-            kv = self.project_wkv(emb.flatten(-2))
-            kv_event = stream.record_event()
-        # Record the eager gather output for this consumer; graph capture tracks
-        # cross-stream use in its capture pool instead.
-        self.embed.record_prefetch_for_stream(stream)
-        self._kv_pending = (kv, kv_event, shape)
-        return True
-
     def take_prefetched_kv(self, hash_shape) -> Optional[torch.Tensor]:
-        """Join and consume the side-stream WKV output, or return None."""
+        """Join only the projection, which already depends on the gather."""
         pending = self._kv_pending
-        self._kv_pending = None
-        if pending is None or pending[2] != tuple(hash_shape):
+        if pending is None:
             return None
-        kv, event, _ = pending
+        self._kv_pending = None
+        kv, event, shape = pending
         current = current_device_stream(kv.device)
-        if event is not None:
-            current.wait_event(event)
-        record = getattr(kv, "record_stream", None)
-        if record is not None and not is_device_stream_capturing(kv.device):
-            record(current)
+        # Even a rejected projection must finish before an inline lookup can
+        # reuse this layer's staging buffers, or a captured fork can close.
+        current.wait_event(event)
+        if shape != tuple(hash_shape):
+            return None
+        if not is_device_stream_capturing(kv.device):
+            kv.record_stream(current)
         return kv
 
     def forward(
@@ -2470,6 +2430,29 @@ class Engram(nn.Module):
     ) -> torch.Tensor:
         """x [T, hc_mult, dim]; hash_ids [T, n_hash_cols] and input_ids [T] for this
         layer."""
+        kv = self.take_prefetched_kv(hash_ids.shape)
+        if kv is None:
+            emb = self._lookup_rows(hash_ids, forward_batch, cp_all_tokens)
+            if x.shape[0] == 0:
+                # MXFP8 quantization rejects an empty M.
+                return x
+            kv = self.project_wkv(emb.flatten(-2))
+        image_ids = input_ids if self.image_token_id is not None else None
+        return engram_gate(
+            x,
+            kv,
+            self.q_weight,
+            self.k_weight,
+            self.eps,
+            self.clamp_value,
+            image_ids,
+            self.image_token_id,
+            gate_basis,
+            forward_batch=forward_batch,
+            weight_fused=self.fused_gate_weight(),
+        )
+
+    def _lookup_rows(self, hash_ids, forward_batch, cp_all_tokens):
         # The lookup runs first even for an idle DP-attention batch: under DP
         # attention it is a collective every rank has to join.
         if (
@@ -2491,35 +2474,19 @@ class Engram(nn.Module):
                 note_rank_barrier_in_prefill_graph()
             emb = self.embed.new_rows(hash_ids)
             _bcg_engram_embed(self, hash_ids, cp_all_tokens, emb)
-        else:
-            emb = self.embed_rows(hash_ids, forward_batch, cp_all_tokens)
-        if x.shape[0] == 0:
-            # Nothing to gate, and the MXFP8 quantize behind wkv rejects an
-            # empty M.
-            return x
-        kv = self.take_prefetched_kv(hash_ids.shape)
-        if kv is None:
-            kv = self.project_wkv(emb.flatten(-2))
-        image_ids = input_ids if self.image_token_id is not None else None
-        return engram_gate(
-            x,
-            kv,
-            self.q_weight,
-            self.k_weight,
-            self.eps,
-            self.clamp_value,
-            image_ids,
-            self.image_token_id,
-            gate_basis,
-            forward_batch=forward_batch,
-            weight_fused=self.fused_gate_weight(),
-        )
+            return emb
+        return self.embed_rows(hash_ids, forward_batch, cp_all_tokens)
 
     def prefetch(
         self, hash_ids: torch.Tensor, forward_batch: Optional[ForwardBatch] = None
     ) -> bool:
-        """Start this layer's table lookup early (see EngramEmbedding.prefetch)."""
-        return self.embed.prefetch(hash_ids, forward_batch)
+        """Launch WKV only after this batch's lookup was actually scheduled."""
+        self._kv_pending = None
+        if not self.embed.prefetch(hash_ids, forward_batch):
+            return False
+        if envs.SGLANG_NPU_ENGRAM_WKV_SIDE_STREAM.get():
+            self._kv_pending = self.embed.project_prefetched(self.project_wkv)
+        return True
 
     def prefetch_stream(self) -> Optional["torch.npu.Stream"]:
         """The offload side stream (see EngramEmbedding.prefetch_stream)."""

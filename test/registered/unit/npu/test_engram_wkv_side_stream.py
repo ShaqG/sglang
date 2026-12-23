@@ -1,31 +1,23 @@
-"""CPU stream-ordering tests for the Engram WKV side stream."""
+"""CPU tests for Engram stream dependencies with the real prefetch/forward path."""
 
 import contextlib
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import torch
 
 from sglang.srt.environ import envs
 from sglang.srt.hardware_backend.npu.modules import engram_offload
 from sglang.srt.layers import engram as engram_mod
-from sglang.srt.layers.engram import Engram
+from sglang.srt.layers.engram import Engram, EngramEmbedding
+from sglang.srt.model_executor.forward_mode import ForwardMode
+from sglang.srt.models.deepseek_v4 import DeepseekV4Model
+from sglang.srt.speculative.dspark_components import dspark_verify
 from sglang.test.ci.ci_register import register_cpu_ci
 from sglang.test.test_utils import CustomTestCase
 
-register_cpu_ci(est_time=3, suite="base-a-test-cpu")
-
-_HEAD_DIM = 16
-_HASH_COLS = 4
-_EMBEDDINGS = 8
-_HASH_SHAPE = (2, _HASH_COLS)
-
-
-class _Event:
-    def __init__(self, label, tail):
-        self.label = label
-        self.tail = tail
+register_cpu_ci(est_time=5, suite="base-a-test-cpu")
 
 
 class _Stream:
@@ -34,30 +26,29 @@ class _Stream:
         self.name = name
         self.tail = f"{name}:start"
 
+    def submit(self, op):
+        self.tail = f"{self.name}:{op}"
+        self.npu.ops.append(self.tail)
+
     def wait_event(self, event):
-        self.npu.submit(self, f"wait-event:{event.label}", deps=[event.tail])
+        self.submit(f"wait({event})")
 
     def wait_stream(self, other):
-        self.npu.submit(self, f"wait-stream:{other.name}", deps=[other.tail])
+        self.wait_event(other.tail)
 
     def record_event(self):
-        return self.npu.record_event(self)
+        return self.tail
 
 
 class _FakeNpu:
-    """Track stream ops as a dependency DAG without a real device."""
-
     def __init__(self):
-        self.main = _Stream(self, "main")
-        self.main.tail = "main:start"
-        self.current = self.main
+        self.main = self.current = _Stream(self, "main")
         self.created = []
-        self.ops = []  # (stream_name, op, deps)
-        self.records = []  # (tensor_name, stream_name)
-        self._counter = 0
+        self.ops = []
+        self.records = []
 
-    def Stream(self, device=None):
-        stream = _Stream(self, f"side-{len(self.created)}")
+    def Stream(self):
+        stream = _Stream(self, f"side{len(self.created)}")
         self.created.append(stream)
         return stream
 
@@ -72,257 +63,354 @@ class _FakeNpu:
         finally:
             self.current = previous
 
-    def record_event(self, stream):
-        self._counter += 1
-        return _Event(f"event-{self._counter}", stream.tail)
-
-    def submit(self, stream, op, deps=()):
-        self._counter += 1
-        label = f"op-{self._counter}:{op}"
-        for dep in deps:
-            self.ops.append((stream.name, op, dep))
-        stream.tail = label
-        return label
-
-
-class _FakeTensor:
-    """Duck-typed tensor for the fields the side-stream path touches."""
-
-    def __init__(self, npu, name, shape=()):
-        self.npu = npu
-        self.name = name
-        self.device = "npu:0"
-        self.shape = shape
-
-    def record_stream(self, stream):
-        self.npu.records.append((self.name, stream.name))
-
-    def flatten(self, *args):
-        return self
-
-
-class _StreamPatches(contextlib.ExitStack):
-    def __init__(self, npu):
-        super().__init__()
-        self.enter_context(patch.object(engram_mod.torch, "npu", npu, create=True))
-        self.enter_context(patch.object(engram_mod, "is_npu", return_value=True))
-        self.enter_context(
-            patch.object(
-                engram_mod,
-                "current_device_stream",
-                side_effect=lambda device: npu.main,
-            )
-        )
-        self.enter_context(
-            patch.object(engram_mod, "is_device_stream_capturing", return_value=False)
-        )
-
-
-def _make_engram(npu):
-    """An Engram layer with a fake embedding backend and projection."""
-    engram = Engram.__new__(Engram)
-    streams = SimpleNamespace(gather=None, compute=None)
-
-    def prefetch_stream():
-        if streams.gather is None:
-            streams.gather = npu.Stream()
-        return streams.gather
-
-    def compute_stream():
-        if streams.compute is None:
-            streams.compute = npu.Stream()
-        return streams.compute
-
-    engram.embed = SimpleNamespace(
-        pending_prefetch=lambda: engram.embed._pending,
-        prefetch_stream=prefetch_stream,
-        compute_stream=compute_stream,
-        record_prefetch_for_stream=lambda stream: npu.records.append(
-            ("gather", stream.name)
-        ),
-        staged_by_scheduler=False,
-    )
-    engram.embed._pending = None
-    engram._kv_pending = None
-    engram.project_wkv = lambda emb: _FakeTensor(npu, "kv", shape=emb.shape)
-    return engram
-
 
 class TestEngramWkvSideStream(CustomTestCase):
-    def test_deferred_wkv_waits_for_gather_and_joins_before_forward(self):
-        npu = _FakeNpu()
-        engram = _make_engram(npu)
-        gather_event = npu.record_event(npu.main)
-        engram.embed._pending = (
-            _FakeTensor(npu, "gather", _HASH_SHAPE),
-            gather_event,
-            _HASH_SHAPE,
+    def setUp(self):
+        super().setUp()
+        npu = self.npu = _FakeNpu()
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        enter = stack.enter_context
+        enter(patch.object(torch, "npu", npu, create=True))
+        enter(patch.object(engram_mod, "current_device_stream", npu.current_stream))
+        enter(
+            patch.object(
+                torch.Tensor,
+                "record_stream",
+                lambda t, stream: npu.records.append((tuple(t.shape), stream.name)),
+            )
         )
-        with _StreamPatches(npu):
-            with envs.SGLANG_NPU_ENGRAM_WKV_SIDE_STREAM.override(True):
-                self.assertTrue(engram.prefetch_wkv())
-
-        # The projection runs on one new compute stream behind the recorded
-        # gather event, and the gather output is recorded for that stream.
-        self.assertEqual(len(npu.created), 1)
-        compute = npu.created[0]
-        self.assertIn(("side-0", "wait-event:event-1", gather_event.tail), npu.ops)
-        self.assertIn(("gather", compute.name), npu.records)
-        kv, kv_event, shape = engram._kv_pending
-        self.assertEqual(shape, _HASH_SHAPE)
-        self.assertEqual(kv_event.tail, compute.tail)
-        self.assertNotEqual(kv_event.tail, "side-0:start")
-
-        # forward joins the main stream to the WKV event before consuming it.
-        kv = engram.take_prefetched_kv(_HASH_SHAPE)
-        self.assertEqual(kv.shape, _HASH_SHAPE)
-        self.assertIn(("kv", "wait-event:event-2", kv_event.tail), npu.ops)
-        self.assertIn(("kv", npu.main.name), npu.records)
-        self.assertIsNone(engram._kv_pending)
-
-    def test_shared_stream_puts_wkv_behind_the_gather_stream(self):
-        npu = _FakeNpu()
-        engram = _make_engram(npu)
-        engram.embed._pending = (
-            _FakeTensor(npu, "gather", _HASH_SHAPE),
-            None,
-            _HASH_SHAPE,
+        enter(envs.SGLANG_NPU_ENGRAM_OFFLOAD_PREFETCH.override(True))
+        enter(envs.SGLANG_NPU_ENGRAM_WKV_SIDE_STREAM.override(True))
+        enter(envs.SGLANG_NPU_ENGRAM_WKV_SHARE_GATHER_STREAM.override(False))
+        self.manager = engram_offload.EngramOffloadManager(
+            None, 1, 0, 128, [], [0], aicpu=False
         )
-        with _StreamPatches(npu):
-            with (
-                envs.SGLANG_NPU_ENGRAM_WKV_SIDE_STREAM.override(True),
-                envs.SGLANG_NPU_ENGRAM_WKV_SHARE_GATHER_STREAM.override(True),
-            ):
-                self.assertTrue(engram.prefetch_wkv())
-
-        # Shared mode reuses the gather stream and serializes behind main.
-        self.assertEqual(len(npu.created), 1)
-        self.assertEqual(npu.created[0].name, "side-0")
-        self.assertIn(("side-0", "wait-stream:main", "main:start"), npu.ops)
-        self.assertIn(("gather", "side-0"), npu.records)
-        kv, kv_event, _ = engram._kv_pending
-        self.assertEqual(kv_event.tail, npu.created[0].tail)
-
-    def test_missing_prefetch_keeps_the_projection_inline(self):
-        npu = _FakeNpu()
-        engram = _make_engram(npu)
-        with _StreamPatches(npu):
-            with envs.SGLANG_NPU_ENGRAM_WKV_SIDE_STREAM.override(True):
-                self.assertFalse(engram.prefetch_wkv())
-        self.assertEqual(npu.created, [])
-        self.assertIsNone(engram._kv_pending)
-
-    def test_staged_rows_disable_deferred_wkv(self):
-        npu = _FakeNpu()
-        engram = _make_engram(npu)
-        engram.embed._pending = (
-            _FakeTensor(npu, "gather", _HASH_SHAPE),
-            None,
-            _HASH_SHAPE,
-        )
-        forward_batch = SimpleNamespace(engram_staged_rows=object())
-        with _StreamPatches(npu):
-            with envs.SGLANG_NPU_ENGRAM_WKV_SIDE_STREAM.override(True):
-                self.assertFalse(engram.prefetch_wkv(forward_batch))
-        self.assertIsNone(engram._kv_pending)
-
-    def test_take_prefetched_kv_consumes_a_shape_mismatch(self):
-        npu = _FakeNpu()
-        engram = _make_engram(npu)
-        engram.embed._pending = (
-            _FakeTensor(npu, "gather", _HASH_SHAPE),
-            None,
-            _HASH_SHAPE,
-        )
-        with _StreamPatches(npu):
-            with envs.SGLANG_NPU_ENGRAM_WKV_SIDE_STREAM.override(True):
-                self.assertTrue(engram.prefetch_wkv())
-        self.assertIsNone(engram.take_prefetched_kv((3, _HASH_COLS)))
-        # A rejected pending value is consumed so a later matching forward is
-        # inline and cannot silently reuse stale rows.
-        self.assertIsNone(engram._kv_pending)
-
-    def test_side_stream_wkv_is_disabled_by_default(self):
-        npu = _FakeNpu()
-        engram = _make_engram(npu)
-        engram.embed._pending = (
-            _FakeTensor(npu, "gather", _HASH_SHAPE),
-            None,
-            _HASH_SHAPE,
-        )
-        with _StreamPatches(npu):
-            self.assertFalse(engram.prefetch_wkv())
-        self.assertEqual(npu.created, [])
-        self.assertIsNone(engram._kv_pending)
-
-
-class TestOffloadWkvStreamHandles(CustomTestCase):
-    def _manager(self):
-        table = engram_offload.EngramOffloadTable(
-            num_embeddings=_EMBEDDINGS,
-            pool_weight=torch.zeros(_EMBEDDINGS, _HEAD_DIM, dtype=torch.uint8),
-            rows=_EMBEDDINGS,
-            block_offset=0,
-            entry_bytes=_HEAD_DIM,
-        )
-        return engram_offload.EngramOffloadManager(
-            SimpleNamespace(entry_gather=lambda *args: 0),
-            1,
-            0,
-            128,
-            [table],
-            [0],
-            aicpu=False,
+        self.ids = torch.arange(8).view(2, 4)
+        self.batch = SimpleNamespace(
+            engram_staged_rows=None, forward_mode=ForwardMode.DECODE
         )
 
-    def test_manager_exposes_two_reusable_streams(self):
-        npu = _FakeNpu()
-        manager = self._manager()
-        with patch.object(engram_offload.torch, "npu", npu, create=True):
-            gather = manager.prefetch_stream()
-            compute = manager.compute_stream()
-            self.assertIsNot(gather, compute)
-            self.assertIs(manager.prefetch_stream(), gather)
-            self.assertIs(manager.compute_stream(), compute)
-        self.assertEqual([stream.name for stream in npu.created], ["side-0", "side-1"])
+        def gate(x, kv, *args, **kwargs):
+            npu.current.submit("gate")
+            return x + kv
 
-    def test_prefetch_records_pending_rows_and_gather_joins_the_event(self):
-        npu = _FakeNpu()
-        manager = self._manager()
+        enter(patch.object(engram_mod, "engram_gate", gate))
+
+    def layer(self, index=0):
         backend = engram_offload.NpuEngramOffloadBackend.__new__(
             engram_offload.NpuEngramOffloadBackend
         )
-        backend._manager = manager
-        backend._table = manager.table(0)
-        backend._dim = _HEAD_DIM
+        backend._manager = self.manager
         backend._finalized = True
-        backend._mapped_bases = None
-        backend._pending = None
-        backend._code_dtype = torch.float8_e4m3fn
-        backend._scale = torch.zeros(_EMBEDDINGS, 1, dtype=torch.uint8)
-        backend._buffers = engram_offload._OffloadForwardBuffers(
-            64, _HEAD_DIM, torch.device("cpu")
-        )
-        ids = torch.zeros((2, _HASH_COLS), dtype=torch.int64)
-        out = _FakeTensor(npu, "gather", tuple(ids.shape))
-        with (
-            patch.object(engram_offload.torch, "npu", npu, create=True),
-            patch.object(
-                engram_offload, "is_device_stream_capturing", return_value=False
-            ),
-            patch.object(backend, "_gather_now", return_value=out),
-        ):
-            self.assertTrue(backend.prefetch(ids))
-            rows, event, shape = backend.pending_prefetch()
-            self.assertIs(rows, out)
-            self.assertEqual(shape, tuple(ids.shape))
-            self.assertEqual(event.tail, npu.created[0].tail)
+        backend._mapped_bases = backend._pending = None
+        backend._buffers = SimpleNamespace(capacity=16)
 
-            consumed = backend.gather(ids)
-            self.assertIs(consumed, out)
-            self.assertIn(("main", f"wait-event:{event.label}", event.tail), npu.ops)
-            self.assertIn(("gather", "main"), npu.records)
-            self.assertIsNone(backend.pending_prefetch())
+        def gather(ids):
+            self.npu.current.submit(f"gather{index}")
+            return ids.unsqueeze(-1).float()
+
+        def project(rows):
+            self.npu.current.submit(f"wkv{index}")
+            return rows * 2
+
+        backend._gather_now = gather
+        embed = EngramEmbedding.__new__(EngramEmbedding)
+        torch.nn.Module.__init__(embed)
+        embed._offload_backend = backend
+        embed._column_exchange_phase = None
+        embed.staged_by_scheduler = False
+        layer = Engram.__new__(Engram)
+        torch.nn.Module.__init__(layer)
+        layer.embed = embed
+        layer._kv_pending = None
+        layer.layer_hash_index = index
+        layer.project_wkv = project
+        layer.image_token_id = layer.q_weight = layer.k_weight = None
+        layer.eps = layer.clamp_value = None
+        layer.fused_gate_weight = lambda: None
+        return layer
+
+    def forward_layer(self, layer, ids):
+        result = layer(
+            torch.ones_like(ids, dtype=torch.float32),
+            ids,
+            self.batch,
+            input_ids=ids[:, 0],
+        )
+        torch.testing.assert_close(result, ids.float() * 2 + 1)
+
+    def test_two_layers_join_only_their_own_projection(self):
+        first, second = self.layer(), self.layer(1)
+        for layer in (first, second):
+            self.assertTrue(layer.prefetch(self.ids, self.batch))
+            self.assertIsNone(layer.embed._offload_backend._pending)
+        self.assertEqual(len(self.npu.created), 2)
+        self.assertEqual(
+            self.npu.ops,
+            [
+                "side0:wait(main:start)",
+                "side0:gather0",
+                "side1:wait(side0:gather0)",
+                "side1:wkv0",
+                "side0:wait(main:start)",
+                "side0:gather1",
+                "side1:wait(side0:gather1)",
+                "side1:wkv1",
+            ],
+        )
+        for layer in (first, second):
+            self.forward_layer(layer, self.ids)
+            self.assertIsNone(layer._kv_pending)
+        self.assertEqual(
+            self.npu.ops[-4:],
+            [
+                "main:wait(side1:wkv0)",
+                "main:gate",
+                "main:wait(side1:wkv1)",
+                "main:gate",
+            ],
+        )
+        self.assertEqual(
+            self.npu.records,
+            [
+                ((2, 4, 1), "side1"),
+                ((2, 4, 1), "side1"),
+                ((2, 4), "main"),
+                ((2, 4), "main"),
+            ],
+        )
+
+    def test_shared_stream_needs_no_self_wait(self):
+        layer = self.layer()
+        with envs.SGLANG_NPU_ENGRAM_WKV_SHARE_GATHER_STREAM.override(True):
+            layer.prefetch(self.ids, self.batch)
+            self.forward_layer(layer, self.ids)
+        self.assertEqual(len(self.npu.created), 1)
+        self.assertEqual(
+            self.npu.ops,
+            [
+                "side0:wait(main:start)",
+                "side0:gather0",
+                "side0:wkv0",
+                "main:wait(side0:wkv0)",
+                "main:gate",
+            ],
+        )
+
+    def test_capture_has_event_dependencies_without_record_stream(self):
+        layer = self.layer()
+        with (
+            patch.object(
+                engram_offload, "is_device_stream_capturing", return_value=True
+            ),
+            patch.object(engram_mod, "is_device_stream_capturing", return_value=True),
+        ):
+            layer.prefetch(self.ids, self.batch)
+            self.forward_layer(layer, self.ids)
+        self.assertEqual(self.npu.records, [])
+        self.assertIn("side1:wait(side0:gather0)", self.npu.ops)
+        self.assertIn("main:wait(side1:wkv0)", self.npu.ops)
+
+    def test_disabled_or_nonlocal_keeps_gather_only(self):
+        for enabled, local in [(False, True), (True, False)]:
+            layer = self.layer()
+            self.manager.local_mte = local
+            with envs.SGLANG_NPU_ENGRAM_WKV_SIDE_STREAM.override(enabled):
+                self.assertTrue(layer.prefetch(self.ids, self.batch))
+                self.forward_layer(layer, self.ids)
+            self.assertEqual(
+                self.npu.ops[-3:],
+                [
+                    "main:wait(side0:gather0)",
+                    "main:wkv0",
+                    "main:gate",
+                ],
+            )
+
+    def test_aicpu_mapped_and_disabled_prefetch_do_not_opt_in(self):
+        backend = self.layer().embed._offload_backend
+        self.assertTrue(backend.side_stream_enabled())
+        with envs.SGLANG_NPU_ENGRAM_OFFLOAD_PREFETCH.override(False):
+            self.assertFalse(backend.side_stream_enabled())
+        backend._mapped_bases = object()
+        self.assertFalse(backend.side_stream_enabled())
+        backend._mapped_bases = None
+        backend._manager = engram_offload.EngramOffloadManager(
+            None, 1, 0, 128, [], [0], aicpu=True
+        )
+        self.assertFalse(backend.side_stream_enabled())
+
+    def test_fallback_and_empty_rows(self):
+        layer = self.layer()
+        self.batch.engram_staged_rows = object()
+        self.assertFalse(layer.prefetch(self.ids, self.batch))
+        self.batch.engram_staged_rows = None
+        ids = self.ids[:0]
+        self.assertFalse(layer.prefetch(ids, self.batch))
+        self.forward_layer(layer, ids)
+        self.assertEqual(self.npu.ops, ["main:gather0"])
+        layer.embed._offload_backend._buffers.capacity = 1
+        self.assertFalse(layer.prefetch(self.ids, self.batch))
+        self.forward_layer(layer, self.ids)
+        self.assertEqual(self.npu.created, [])
+        self.assertEqual(self.npu.ops[-3:], ["main:gather0", "main:wkv0", "main:gate"])
+
+    def test_shape_mismatch_joins_before_reusing_buffers(self):
+        layer = self.layer()
+        layer.prefetch(self.ids, self.batch)
+        self.forward_layer(layer, self.ids[:1])
+        self.assertIsNone(layer._kv_pending)
+        self.assertEqual(
+            self.npu.ops[-4:],
+            [
+                "main:wait(side1:wkv0)",
+                "main:gather0",
+                "main:wkv0",
+                "main:gate",
+            ],
+        )
+
+    def test_eager_verify_commits_only_accepted_tokens(self):
+        hasher = engram_mod.EngramHasher.__new__(engram_mod.EngramHasher)
+        torch.nn.Module.__init__(hasher)
+        hasher.history = torch.tensor([[10, 11, 12], [13, 14, 15]])
+        hasher.max_ngram_size = 4
+        hasher.offload_stream = self.manager.prefetch_stream()
+        self.npu.main.submit("accept")
+        done = dspark_verify.launch_engram_commit(
+            hasher,
+            hasher.commit_after_verify,
+            self.ids,
+            torch.tensor([1, 0]),
+            torch.tensor([2, 1]),
+        )
+        self.assertEqual(done, "side0:wait(main:accept)")
+        self.assertEqual(hasher.history.tolist(), [[11, 12, 4], [15, 0, 1]])
+
+    def test_static_verify_waits_for_accept_and_joins_after_kv(self):
+        epi = dspark_verify.DsparkVerifyEpilogue.__new__(
+            dspark_verify.DsparkVerifyEpilogue
+        )
+        epi._folds_static_commit_cache = True
+        epi._post_fold = False
+        epi.verify_lens_buf = torch.tensor([4, 0])
+        epi.commit_lens_buf = torch.tensor([0, 0])
+        hasher = SimpleNamespace(
+            history=torch.zeros(2, 3), offload_stream=self.manager.prefetch_stream()
+        )
+        epi.commit_ctx = SimpleNamespace(resolve_engram_hasher=lambda: hasher)
+        io = SimpleNamespace(candidates=self.ids, req_pool_indices=torch.arange(2))
+        gate = torch.tensor([1])
+
+        def accept(io, **kwargs):
+            self.npu.current.submit("accept")
+            epi.commit_lens_buf.copy_(torch.tensor([2, 3]))
+            return torch.tensor([2, 0])
+
+        def commit(history, ids, slots, lens, **kwargs):
+            self.npu.current.submit("commit")
+            self.assertIs(history, hasher.history)
+            self.assertEqual(lens.tolist(), [2, 3])
+            self.assertEqual(kwargs["live_rows"].tolist(), [4, 0])
+            self.assertIs(kwargs["gate"], gate)
+
+        epi._commit_static_kv = lambda *args: self.npu.current.submit("kv")
+        with patch.object(dspark_verify, "engram_commit_history", commit):
+            self.assertTrue(epi.run_static(io, accept=accept, gate=gate))
+        self.assertEqual(
+            self.npu.ops,
+            [
+                "main:accept",
+                "side0:wait(main:accept)",
+                "side0:commit",
+                "main:kv",
+                "main:wait(side0:commit)",
+            ],
+        )
+
+    def model(self):
+        model = DeepseekV4Model.__new__(DeepseekV4Model)
+        torch.nn.Module.__init__(model)
+        model.engram_layout = SimpleNamespace(layer_ids=[0])
+        model.layers = [SimpleNamespace(engram=self.layer())]
+        model.late_layer_start = None
+
+        def hash_ids(ids, batch):
+            self.npu.current.submit("hash")
+            return ids[:, None, None].expand(-1, 1, 4).clone()
+
+        model.engram_hasher = Mock(side_effect=hash_ids)
+        model.engram_hasher.offload_stream = self.manager.prefetch_stream()
+        return model
+
+    def test_decode_verify_and_extend_fork_once(self):
+        model = self.model()
+        for mode in (
+            ForwardMode.DECODE,
+            ForwardMode.TARGET_VERIFY,
+            ForwardMode.EXTEND,
+            ForwardMode.MIXED,
+        ):
+            self.npu.ops.clear()
+            self.batch.forward_mode = mode
+            ids = model._prepare_engram(torch.arange(2), self.batch, False, 2)
+            self.assertEqual(
+                self.npu.ops[1:],
+                [
+                    "side0:hash",
+                    "side0:gather0",
+                    "side1:wait(side0:gather0)",
+                    "side1:wkv0",
+                ],
+            )
+            self.forward_layer(model.layers[0].engram, ids[:, 0])
+
+    def test_cp_extend_hashes_full_prompt_before_slicing_and_padding(self):
+        model = self.model()
+        self.batch.forward_mode = ForwardMode.EXTEND
+        self.batch.input_ids = torch.arange(6)
+        self.batch.attn_cp_metadata = SimpleNamespace(total_seq_lens=5)
+        parallel = SimpleNamespace(attn_cp_rank=1, attn_cp_size=2)
+        with patch("sglang.srt.models.deepseek_v4.get_parallel", return_value=parallel):
+            ids = model._prepare_engram(torch.tensor([1, 3]), self.batch, True, 3)
+        self.assertEqual(model.engram_hasher.call_args.args[0].tolist(), list(range(5)))
+        self.assertEqual(ids[:, 0, 0].tolist(), [1, 3, 0])
+        self.forward_layer(model.layers[0].engram, ids[:, 0])
+
+    def test_bounded_tail_uses_live_rows(self):
+        model = self.model()
+        model.late_layer_start = 0
+        self.batch.forward_mode = ForwardMode.EXTEND
+        ids = model._prepare_engram(torch.arange(2), self.batch, False, 2)
+        self.assertEqual(self.npu.ops, ["main:hash"])
+        self.forward_layer(model.layers[0].engram, ids[1:, 0])
+
+    def test_breakable_graph_keeps_hash_at_the_graph_break(self):
+        model = self.model()
+        self.batch.forward_mode = ForwardMode.EXTEND
+        model.engram_hasher.new_hash_ids.return_value = self.ids
+        with (
+            patch(
+                "sglang.srt.models.deepseek_v4.is_in_breakable_cuda_graph",
+                return_value=True,
+            ),
+            patch(
+                "sglang.srt.models.deepseek_v4.bcg_deepseek_v4_engram_hash_ids"
+            ) as hash_op,
+        ):
+            model._prepare_engram(torch.arange(2), self.batch, False, 2)
+        hash_op.assert_called_once()
+        self.assertFalse(self.npu.ops)
+
+    def test_inline_fallback_joins_hash(self):
+        model = self.model()
+        layer = model.layers[0].engram
+        layer.embed._offload_backend._buffers.capacity = 1
+        ids = model._prepare_engram(torch.arange(2), self.batch, False, 2)
+        self.assertEqual(self.npu.ops[-1], "main:wait(side0:hash)")
+        self.assertEqual(self.npu.records, [((2, 1, 4), "main")])
+        self.forward_layer(layer, ids[:, 0])
 
 
 if __name__ == "__main__":

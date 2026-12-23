@@ -2309,8 +2309,8 @@ class Envs:
     # holds extra HBM across the front layers and contends with compute for
     # AIV cores.
     SGLANG_NPU_ENGRAM_OFFLOAD_PREFETCH = EnvBool(False)
-    # Also run each Engram layer's WKV projection on an Engram side stream,
-    # after that layer's offload gather and before the main-stream gate.
+    # Single-node MTE with OFFLOAD_PREFETCH: overlap WKV with dense layers.
+    # Also queue eager extend hashing and DSpark history on the gather stream.
     SGLANG_NPU_ENGRAM_WKV_SIDE_STREAM = EnvBool(False)
     # Put the side-stream WKV on the prefetch stream instead of a separate
     # compute stream. The FIFO order then trades later-layer gather latency

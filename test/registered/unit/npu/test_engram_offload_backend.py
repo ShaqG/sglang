@@ -14,10 +14,6 @@ import numpy as np
 import torch
 from torch import nn
 
-from sglang.test.ci.ci_register import register_cpu_ci
-
-register_cpu_ci(est_time=15, suite="base-a-test-cpu")
-
 from sglang.kernels.ops.quantization.fp4_fake_quant import FP8_BLOCK_SIZE
 from sglang.srt.arg_groups.engram_config import (
     EngramConfig,
@@ -28,7 +24,10 @@ from sglang.srt.arg_groups.engram_config import (
 from sglang.srt.hardware_backend.npu.modules import engram_offload
 from sglang.srt.layers import engram as engram_mod
 from sglang.srt.layers.engram import EngramEmbedding, EngramLayout
+from sglang.test.ci.ci_register import register_cpu_ci
 from sglang.test.test_utils import CustomTestCase
+
+register_cpu_ci(est_time=15, suite="base-a-test-cpu")
 
 _HEAD_DIM = 64
 _N_HASH_COLS = 4  # (max_ngram_size - 1) * n_heads
@@ -168,6 +167,10 @@ class _OffloadHarness:
     def __enter__(self):
         self._stack = contextlib.ExitStack()
         stack = self._stack
+        # The fake entity uses CPU tensors and cannot launch Ascend Triton.
+        stack.enter_context(
+            engram_offload.envs.SGLANG_NPU_ENGRAM_OFFLOAD_FUSED_LOOKUP.override(False)
+        )
         stack.enter_context(patch.object(engram_offload.atexit, "register"))
         stack.enter_context(
             patch.object(

@@ -235,6 +235,7 @@ from sglang.srt.utils import (
     log_info_on_rank0,
 )
 from sglang.srt.utils.custom_op import register_custom_op
+from sglang.srt.utils.device import is_device_stream_capturing
 
 # NPU-only: bind torch_npu here so _compute_q_b / _forward_prepare can call
 # torch_npu.npu_rms_norm directly (imports elsewhere aren't visible in this module).
@@ -5104,6 +5105,12 @@ class DeepseekV4Model(nn.Module):
                 self.engram_layout,
                 image_token_id=_engram_image_token_id(config),
             )
+            if _is_npu and envs.SGLANG_NPU_ENGRAM_WKV_SIDE_STREAM.get():
+                for i in self.engram_layout.layer_ids:
+                    engram = self.layers[i].engram
+                    if engram is not None and engram.embed.side_stream_enabled():
+                        self.engram_hasher.offload_stream = engram.prefetch_stream()
+                        break
 
         if not _is_cuda:
             self.use_fused_mhc_post_pre = (
@@ -5223,32 +5230,74 @@ class DeepseekV4Model(nn.Module):
                 "decoder SWA bounded replay tail misses prompt-logprob rows"
             )
 
-    def _engram_prefetch_stream(self):
-        """The shared Engram offload stream, when an offload layer exists."""
-        for engram_layer_id in self.engram_layout.layer_ids:
-            engram = self.layers[engram_layer_id].engram
-            if engram is not None:
-                return engram.prefetch_stream()
-        return None
-
     def _engram_hash_stream(self, forward_batch: ForwardBatch):
-        """The Engram offload side stream to hash on, or None to hash inline.
-
-        Decode/verify only: there the hash kernel has no main-stream consumer
-        before the first Engram layer (each layer joins the stream at its
-        gather), and its own writes — the in-kernel decode history commit —
-        are read only by the next step's hash on this same stream. The extend
-        paths commit history between hashes, so they must stay on the main
-        stream.
-        """
         mode = forward_batch.forward_mode
-        if not (mode.is_decode() or mode.is_target_verify()):
-            return None
-        for engram_layer_id in self.engram_layout.layer_ids:
-            engram = self.layers[engram_layer_id].engram
-            if engram is not None:
-                return engram.prefetch_stream()
+        if mode.is_decode() or mode.is_target_verify():
+            # Preserve the original gather-only optimization.
+            for i in self.engram_layout.layer_ids:
+                engram = self.layers[i].engram
+                if engram is not None:
+                    return engram.prefetch_stream()
+        if mode.is_extend_without_speculative() and self.late_layer_start is None:
+            return self.engram_hasher.offload_stream
         return None
+
+    def _engram_hash_ids(self, input_ids, forward_batch, cp_extend, local_rows):
+        if cp_extend:
+            # Hash the whole prompt before selecting this CP rank's rows.
+            total = int(forward_batch.attn_cp_metadata.total_seq_lens)
+            input_ids = forward_batch.input_ids[:total]
+        if forward_batch.forward_mode.is_extend() and is_in_breakable_cuda_graph():
+            ids = self.engram_hasher.new_hash_ids(input_ids)
+            bcg_deepseek_v4_engram_hash_ids(self.engram_hasher, input_ids, ids)
+        else:
+            ids = self.engram_hasher(input_ids, forward_batch)
+        if cp_extend:
+            parallel = get_parallel()
+            ids = ids[parallel.attn_cp_rank :: parallel.attn_cp_size]
+            pad = local_rows - ids.shape[0]
+            if pad > 0:
+                ids = torch.cat([ids, ids.new_zeros(pad, *ids.shape[1:])])
+        return ids
+
+    def _prepare_engram(self, input_ids, forward_batch, cp_extend, local_rows):
+        if self.engram_hasher is None:
+            return None
+        if (
+            not envs.SGLANG_NPU_ENGRAM_OFFLOAD_PREFETCH.get()
+            or is_in_breakable_cuda_graph()
+        ):
+            return self._engram_hash_ids(
+                input_ids, forward_batch, cp_extend, local_rows
+            )
+
+        stream = self._engram_hash_stream(forward_batch)
+        if stream is not None:
+            main = torch.npu.current_stream()
+            stream.wait_stream(main)
+        with torch.npu.stream(stream) if stream is not None else nullcontext():
+            ids = self._engram_hash_ids(input_ids, forward_batch, cp_extend, local_rows)
+            ready = stream.record_event() if stream is not None else None
+            inline = False
+            for i in self.engram_layout.layer_ids:
+                engram = self.layers[i].engram
+                if engram is None:
+                    continue
+                if (
+                    self.late_layer_start is not None
+                    and i >= self.late_layer_start
+                    and forward_batch.forward_mode.is_extend_without_speculative()
+                ):
+                    # A bounded replay tail may shrink or skip these layers.
+                    continue
+                if not engram.prefetch(ids[:, engram.layer_hash_index], forward_batch):
+                    inline = True
+        if stream is not None and inline:
+            # Only fallback lookups read the side-allocated ids on main.
+            main.wait_event(ready)
+            if not is_device_stream_capturing(ids.device):
+                ids.record_stream(main)
+        return ids
 
     def _forward_layers_hc_pre_from_prev(
         self,
@@ -5261,109 +5310,12 @@ class DeepseekV4Model(nn.Module):
         dspark_aux_hidden_states: Optional[AuxHiddenStatePacker],
     ) -> Tuple[torch.Tensor, torch.Tensor, Optional[LateLayerTail]]:
         assert self.pp_group.world_size == 1, "pre-mix hand-off across PP is not wired"
-        hash_ids = None
         cp_extend = (
             is_cp_active(forward_batch) and forward_batch.forward_mode.is_extend()
         )
-        if (
-            self.engram_hasher is not None
-            and forward_batch.forward_mode.is_extend()
-            and envs.SGLANG_NPU_ENGRAM_OFFLOAD_PREFETCH.get()
-            and not is_in_breakable_cuda_graph()
-        ):
-            # A prior decode/verify committed request history on the offload
-            # stream. Join it before eager extend hashes or commits on the
-            # main stream; the gather tail behind the commit is harmless.
-            prefetch_stream = self._engram_prefetch_stream()
-            if prefetch_stream is not None:
-                torch.npu.current_stream().wait_stream(prefetch_stream)
-        # With the offload prefetch path enabled, decode/verify hashes the
-        # n-grams on the Engram side stream itself and chains every layer's
-        # gather behind it: the hash kernel (an AIV load that otherwise heads
-        # the decode graph) then also hides under the dense layers, and each
-        # layer's gather() joins through the recorded events. Extend keeps
-        # its hash on the main stream: the eager extend path orders hash
-        # kernels against history commits that are main-stream state.
-        hash_stream = (
-            self._engram_hash_stream(forward_batch)
-            if (
-                self.engram_hasher is not None
-                and not cp_extend
-                and not is_in_breakable_cuda_graph()
-                and envs.SGLANG_NPU_ENGRAM_OFFLOAD_PREFETCH.get()
-            )
-            else None
+        hash_ids = self._prepare_engram(
+            input_ids, forward_batch, cp_extend, hidden_states.shape[0]
         )
-        if self.engram_hasher is not None:
-            if cp_extend:
-                # N-gram hashing needs each token's predecessors, so hash the
-                # whole prompt before selecting this CP rank's interleaved rows.
-                total = int(forward_batch.attn_cp_metadata.total_seq_lens)
-                global_input_ids = forward_batch.input_ids[:total]
-                if is_in_breakable_cuda_graph():
-                    hash_ids = self.engram_hasher.new_hash_ids(global_input_ids)
-                    bcg_deepseek_v4_engram_hash_ids(
-                        self.engram_hasher, global_input_ids, hash_ids
-                    )
-                else:
-                    hash_ids = self.engram_hasher(global_input_ids, forward_batch)
-                parallel = get_parallel()
-                hash_ids = hash_ids[parallel.attn_cp_rank :: parallel.attn_cp_size]
-                pad_rows = hidden_states.shape[0] - hash_ids.shape[0]
-                if pad_rows > 0:
-                    hash_ids = torch.cat(
-                        [hash_ids, hash_ids.new_zeros(pad_rows, *hash_ids.shape[1:])]
-                    )
-            elif (
-                forward_batch.forward_mode.is_extend() and is_in_breakable_cuda_graph()
-            ):
-                hash_ids = self.engram_hasher.new_hash_ids(input_ids)
-                bcg_deepseek_v4_engram_hash_ids(self.engram_hasher, input_ids, hash_ids)
-            elif hash_stream is not None:
-                main = torch.npu.current_stream()
-                hash_stream.wait_stream(main)
-                with torch.npu.stream(hash_stream):
-                    hash_ids = self.engram_hasher(input_ids, forward_batch)
-                    hash_ready = hash_stream.record_event()
-                    # prefetch() sees the side stream as current and chains
-                    # each gather behind the hash without a second fork.
-                    fell_back = False
-                    for engram_layer_id in self.engram_layout.layer_ids:
-                        engram = self.layers[engram_layer_id].engram
-                        if engram is None:
-                            continue
-                        if not engram.prefetch(
-                            hash_ids[:, engram.layer_hash_index], forward_batch
-                        ):
-                            fell_back = True
-                        # Side-stream WKV is opportunistic: this is a no-op
-                        # when the gather fell back or staged rows are used.
-                        engram.prefetch_wkv(forward_batch)
-                    if fell_back:
-                        # A layer must gather inline on the main stream
-                        # (staged rows, frozen-buffer overflow, ...); that
-                        # gather reads hash_ids, which the hash kernel still
-                        # queued on the side stream owns. Join the hash
-                        # before layer 0 so the inline path cannot race it.
-                        main.wait_event(hash_ready)
-            else:
-                hash_ids = self.engram_hasher(input_ids, forward_batch)
-        if (
-            hash_ids is not None
-            and hash_stream is None
-            and envs.SGLANG_NPU_ENGRAM_OFFLOAD_PREFETCH.get()
-            and not is_in_breakable_cuda_graph()
-        ):
-            # The Engram tables are read from host DRAM through the offload pool
-            # and the lookup only needs the hash ids, which are ready before
-            # layer 0. Start every Engram layer's gather on its own stream now;
-            # the layer's forward joins it before its wkv projection and the
-            # deferred result hides under the dense layers in between.
-            for engram_layer_id in self.engram_layout.layer_ids:
-                engram = self.layers[engram_layer_id].engram
-                if engram is not None:
-                    engram.prefetch(hash_ids[:, engram.layer_hash_index], forward_batch)
-                    engram.prefetch_wkv(forward_batch)
         tail = None
         if (
             self.late_layer_start is not None

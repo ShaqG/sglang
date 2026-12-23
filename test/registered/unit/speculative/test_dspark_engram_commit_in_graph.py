@@ -63,7 +63,10 @@ def _epilogue_for_accept(*, fused, bs, stride, history):
     epi = dspark_verify.DsparkVerifyEpilogue.__new__(dspark_verify.DsparkVerifyEpilogue)
     epi._draft_folds_static_commit_cache = False
     epi._folds_static_commit_cache = None
-    z = lambda *shape, dtype: torch.zeros(*shape, dtype=dtype)
+
+    def z(*shape, dtype):
+        return torch.zeros(*shape, dtype=dtype)
+
     epi.stride, epi.gamma, epi.max_bs = stride, stride - 1, bs
     epi.verify_lens_buf = torch.full((bs,), stride, dtype=torch.int64)
     epi.verify_lens_buf[-1] = 0  # a padded capture row
@@ -85,6 +88,7 @@ def _epilogue_for_accept(*, fused, bs, stride, history):
     epi.folds_engram_commit = False
     epi.static_io = {}
     epi._post_fold = False
+    epi.logprob_top_k = -1
     # No fused-norm pool: the epilogue returns right after the engram commit.
     epi.commit_ctx = SimpleNamespace(
         resolve_engram_hasher=lambda: SimpleNamespace(history=history),

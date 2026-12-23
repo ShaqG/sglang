@@ -85,6 +85,7 @@ class EngramOffloadManager:
         tables: list[EngramOffloadTable],
         owner_ranks: list[int],
         aicpu: bool,
+        local_pool: bool = True,
     ):
         self._entity = entity
         self.world_size = world_size
@@ -98,6 +99,7 @@ class EngramOffloadManager:
         self._prefetch_stream: Optional[torch.npu.Stream] = None
         self._compute_stream: Optional[torch.npu.Stream] = None
         self.aicpu = aicpu
+        self.local_mte = local_pool and not aicpu
         self._registered_buffers: list[torch.Tensor] = []
 
     def make_buffers(
@@ -346,7 +348,14 @@ def _open_engram_offload(layout: EngramLayout) -> EngramOffloadManager:
         entity.uninitialize()
         raise
     manager = EngramOffloadManager(
-        entity, world, rank, slot, tables, owner_ranks, aicpu
+        entity,
+        world,
+        rank,
+        slot,
+        tables,
+        owner_ranks,
+        aicpu,
+        local_pool=parallel.nnodes == 1 and not pool.world_size,
     )
     atexit.register(manager.uninitialize)
     logger.info(
@@ -527,11 +536,10 @@ class NpuEngramOffloadBackend:
         )
         if self._mapped_bases is not None:
             return
-        if envs.SGLANG_NPU_ENGRAM_OFFLOAD_PREFETCH.get():
-            # Create streams before graph capture; the manager allocates them
-            # lazily otherwise, which is unsafe if first used by a capture.
+        # Initialize both streams outside graph capture.
+        if self.side_stream_enabled():
             self._manager.prefetch_stream()
-            if envs.SGLANG_NPU_ENGRAM_WKV_SIDE_STREAM.get():
+            if not envs.SGLANG_NPU_ENGRAM_WKV_SHARE_GATHER_STREAM.get():
                 self._manager.compute_stream()
         self._manager.prepare_owners(self._scale.device)
         # Captured graphs retain these addresses; include expanded MTP batches.
@@ -599,8 +607,7 @@ class NpuEngramOffloadBackend:
             out, event, shape = pending
             if shape == tuple(indices.shape):
                 stream = torch.npu.current_stream()
-                if event is not None:
-                    stream.wait_event(event)
+                stream.wait_event(event)
                 # The tensor was allocated on the prefetch stream; tell the
                 # allocator the consumer's stream so its block is not reused
                 # under the kernels still reading it. During graph capture the
@@ -643,7 +650,7 @@ class NpuEngramOffloadBackend:
         # _ensure_buffers, which falls back to the inline gather).
         stream = self._manager.prefetch_stream()
         current = torch.npu.current_stream()
-        if current is stream:
+        if current == stream:
             # Already on the prefetch stream: the model moved the hash onto
             # it and chains this launch behind the hash kernel inside its
             # stream context, so the ordering is implicit and there is
@@ -665,37 +672,38 @@ class NpuEngramOffloadBackend:
         """The shared side stream, which the model also hashes on.
 
         Exposed so the model can run the engram hash kernel ahead of the
-        layer gathers on the same stream (decode/verify); prefetch() called
+        layer gathers on the same stream. A prefetch() called
         from inside that stream context takes the on-stream branch above.
         """
         return self._manager.prefetch_stream()
 
-    def compute_stream(self) -> torch.npu.Stream:
-        """The stream on which this layer's deferred WKV can be projected."""
-        return self._manager.compute_stream()
+    def side_stream_enabled(self) -> bool:
+        return (
+            self._manager.local_mte
+            and self._mapped_bases is None
+            and envs.SGLANG_NPU_ENGRAM_OFFLOAD_PREFETCH.get()
+            and envs.SGLANG_NPU_ENGRAM_WKV_SIDE_STREAM.get()
+        )
 
-    def pending_prefetch(self):
-        """The deferred gather as ``(rows, event, hash_shape)``, or None.
-
-        ``event`` identifies the stream that produced ``rows``, whether it
-        was a side-stream prefetch or a fallback lookup on the caller's
-        stream. A side-stream consumer waits this event; a consumer on the
-        same stream follows the launch order.
-        """
-        return self._pending
-
-    def record_prefetch_for_stream(self, stream) -> None:
-        """Tell the allocator that the gather output is used on ``stream``.
-
-        Every eager side-stream consumer must record it, including the
-        shared-WKV mode; graph capture instead tracks cross-stream use in
-        the capture pool.
-        """
-        if self._pending is None or is_device_stream_capturing(self._pending[0].device):
-            return
-        record = getattr(self._pending[0], "record_stream", None)
-        if record is not None:
-            record(stream)
+    def project_prefetched(self, project):
+        """Transfer ownership of the pending gather to the WKV stream."""
+        if self._pending is None or not self.side_stream_enabled():
+            return None
+        rows, ready, shape = self._pending
+        self._pending = None
+        gather = self.prefetch_stream()
+        stream = (
+            gather
+            if envs.SGLANG_NPU_ENGRAM_WKV_SHARE_GATHER_STREAM.get()
+            else self._manager.compute_stream()
+        )
+        if stream != gather:
+            stream.wait_event(ready)
+            if not is_device_stream_capturing(rows.device):
+                rows.record_stream(stream)
+        with torch.npu.stream(stream):
+            kv = project(rows.flatten(-2))
+            return kv, stream.record_event(), shape
 
     def _gather_now(self, indices: torch.Tensor) -> torch.Tensor:
         assert self._finalized, "engram offload rows are not flushed yet"

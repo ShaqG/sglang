@@ -606,6 +606,18 @@ class StaticVerifyIO(msgspec.Struct, frozen=True):
     positions: torch.Tensor
 
 
+def launch_engram_commit(hasher, commit, *args, **kwargs):
+    """Order history after accept. The caller joins before reusing verify IO."""
+    stream = getattr(hasher, "offload_stream", None)
+    if stream is None:
+        commit(*args, **kwargs)
+        return None
+    stream.wait_stream(torch.npu.current_stream())
+    with torch.npu.stream(stream):
+        commit(*args, **kwargs)
+        return stream.record_event()
+
+
 class DsparkVerifyEpilogue:
     def __init__(
         self,
@@ -807,17 +819,31 @@ class DsparkVerifyEpilogue:
             accept == self._accept_static_greedy and self._serves_accept_tail(bs)
         )
         # Both accept branches leave the ungated commit lengths in commit_lens_buf.
-        committed_engram = self._commit_engram_history(
-            io.candidates,
-            io.req_pool_indices,
-            self.commit_lens_buf[:bs],
-            verify_lens,
-            gate,
-        )
+        hasher = self._engram_hasher()
+        history = None if hasher is None else hasher.history
+        done = None
+        if history is not None:
+            done = launch_engram_commit(
+                hasher,
+                engram_commit_history,
+                history,
+                io.candidates,
+                io.req_pool_indices,
+                self.commit_lens_buf[:bs],
+                live_rows=verify_lens,
+                gate=gate,
+            )
         if self._post_fold and not fused_future_relay:
             self._scatter_future_relay(io.req_pool_indices, bs)
-        if not folds:
-            return committed_engram
+        if folds:
+            self._commit_static_kv(io, gated_commit_lens, kv_projected)
+        if done is not None:
+            # Close the captured fork on every path, including deferred KV.
+            torch.npu.current_stream().wait_event(done)
+        return history is not None
+
+    def _commit_static_kv(self, io, gated_commit_lens, kv_projected):
+        bs = io.candidates.shape[0]
         if self._draft_folds_static_commit:
             self.commit_ctx.draft_model.store_verify_commit(
                 req_pool_indices=io.req_pool_indices,
@@ -845,7 +871,7 @@ class DsparkVerifyEpilogue:
                 commit_lens=gated_commit_lens,
                 state_slot=state_slot,
             )
-            return committed_engram
+            return
         self.commit_ctx.kv_injector.inject_target_hidden(
             target_hidden=io.hidden,
             cache_loc=cache_loc,
@@ -854,7 +880,6 @@ class DsparkVerifyEpilogue:
             commit_lens=gated_commit_lens,
             state_slot=state_slot,
         )
-        return committed_engram
 
     def _accept_static_greedy(
         self, io: StaticVerifyIO, *, verify_lens, gate, gated: bool
@@ -883,11 +908,14 @@ class DsparkVerifyEpilogue:
             else None
         )
 
-    def engram_history(self) -> Optional[torch.Tensor]:
-        """The engram history the static epilogue commits into, or None."""
+    def _engram_hasher(self):
         if self.commit_ctx is None or self.commit_ctx.resolve_engram_hasher is None:
             return None
-        hasher = self.commit_ctx.resolve_engram_hasher()
+        return self.commit_ctx.resolve_engram_hasher()
+
+    def engram_history(self) -> Optional[torch.Tensor]:
+        """The engram history the static epilogue commits into, or None."""
+        hasher = self._engram_hasher()
         return None if hasher is None else hasher.history
 
     def _serves_accept_tail(self, bs: int) -> bool:
@@ -973,24 +1001,6 @@ class DsparkVerifyEpilogue:
             bs,
             "sim-fold" if self.simulate_fold else "argmax",
         )
-
-    def _commit_engram_history(
-        self, candidates, req_pool_indices, commit_lens, verify_lens, gate
-    ) -> bool:
-        """The post-verify engram history commit, gated per row: padded rows
-        (verify_lens 0) and steps the graph does not commit (gate 0) are skipped."""
-        history = self.engram_history()
-        if history is None:
-            return False
-        engram_commit_history(
-            history,
-            candidates,
-            req_pool_indices,
-            commit_lens,
-            live_rows=verify_lens,
-            gate=gate,
-        )
-        return True
 
     def _ensure_future_relay(
         self, req_pool_indices: torch.Tensor

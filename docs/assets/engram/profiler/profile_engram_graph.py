@@ -58,6 +58,7 @@ def capture_and_profile(name, fn):
     torch.npu.synchronize()
     with torch_npu.profiler.profile(
         activities=[torch_npu.profiler.ProfilerActivity.NPU],
+        schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=1, repeat=1),
         on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(outdir),
         record_shapes=False,
         profile_memory=False,
@@ -72,6 +73,7 @@ def capture_and_profile(name, fn):
     ) as prof:
         graph.replay()
         torch.npu.synchronize()
+        prof.step()
     print("PROFILED", name, flush=True)
 
 for name, fn in cases:
@@ -81,3 +83,4 @@ for name, fn in cases:
         print("FAILED", name, flush=True)
         traceback.print_exc()
 print("DONE", flush=True)
+

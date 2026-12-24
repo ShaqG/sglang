@@ -22,7 +22,7 @@ D = 5120
 STEPS = 20
 
 x = torch.randn(T, 4, D, dtype=torch.bfloat16, device="npu")
-kv = torch.randn(T, 5 * D, dtype=torch.bfloat16, device="npu")
+kv = torch.randn(T, 5, D, dtype=torch.bfloat16, device="npu")
 wh = torch.randn(4, D, dtype=torch.bfloat16, device="npu")
 we = torch.randn(4, D, dtype=torch.bfloat16, device="npu")
 weight = wh.float() * we.float()

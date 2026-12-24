@@ -1,0 +1,74 @@
+[
+  {
+    "op": "engram_gate_fwd",
+    "mode": "eager",
+    "file": "engram_gate_eager_compare_trace.json",
+    "torch": {
+      "kernels": 30,
+      "device_us": 79.311,
+      "span_us": 207.348,
+      "internal_free_us": 128.038
+    },
+    "tilelang": {
+      "kernels": 1,
+      "device_us": 4.259,
+      "span_us": 4.259,
+      "internal_free_us": 0.0
+    },
+    "speedup_device": 18.622
+  },
+  {
+    "op": "fused_weight",
+    "mode": "eager",
+    "file": "fused_weight_eager_compare_trace.json",
+    "torch": {
+      "kernels": 3,
+      "device_us": 4.996,
+      "span_us": 21.535,
+      "internal_free_us": 16.539
+    },
+    "tilelang": {
+      "kernels": 1,
+      "device_us": 2.064,
+      "span_us": 2.064,
+      "internal_free_us": 0.0
+    },
+    "speedup_device": 2.421
+  },
+  {
+    "op": "engram_gate_fwd",
+    "mode": "graph",
+    "file": "engram_gate_graph_compare_trace.json",
+    "torch": {
+      "kernels": 600,
+      "device_us": 1357.429,
+      "span_us": 1370.607,
+      "internal_free_us": 13.193
+    },
+    "tilelang": {
+      "kernels": 20,
+      "device_us": 76.369,
+      "span_us": 76.787,
+      "internal_free_us": 0.419
+    },
+    "speedup_device": 17.775
+  },
+  {
+    "op": "fused_weight",
+    "mode": "graph",
+    "file": "fused_weight_graph_compare_trace.json",
+    "torch": {
+      "kernels": 60,
+      "device_us": 81.006,
+      "span_us": 82.304,
+      "internal_free_us": 1.299
+    },
+    "tilelang": {
+      "kernels": 20,
+      "device_us": 36.201,
+      "span_us": 36.619,
+      "internal_free_us": 0.418
+    },
+    "speedup_device": 2.238
+  }
+]

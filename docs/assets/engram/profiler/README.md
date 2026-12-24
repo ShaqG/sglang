@@ -8,7 +8,7 @@ Generated from real `torch_npu.profiler` captures on Ascend 950 (`rack13os4`, CA
 2. Click **Open trace file** and choose one of the `*_compare_trace.json` files, or use the direct link:
 
 ```text
-https://ui.perfetto.dev/#!/?url=https://raw.githubusercontent.com/ShaqG/sglang/perf/npu-engram-tilelang-assets/docs/assets/engram/profiler/traces/compare/engram_gate_eager_compare_trace.json
+https://ui.perfetto.dev/#!/?url=https://raw.githubusercontent.com/ShaqG/sglang/perf-npu-engram-tilelang-assets/docs/assets/engram/profiler/traces/compare/engram_gate_eager_compare_trace.json
 ```
 
 (The `url` query parameter must be URL-encoded if copied from a browser.)
@@ -47,4 +47,3 @@ Graph replay removes host launch gaps. Inside the graph replay kernel window (ex
 - `fused_weight`: TileLang internal `Free` **0.418 us** over 20 calls vs PyTorch **1.299 us** over 60 kernels.
 
 The TileLang graph trace has exactly one kernel per call and no new inter-kernel bubbles. The raw graph trace `Free` lane also contains the capture harness's replay-start wait (3.3-3.5 us) and final synchronisation (~0.7 us); these are outside the kernel window and are not kernel bubbles.
-

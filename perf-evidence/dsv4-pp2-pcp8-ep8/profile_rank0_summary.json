@@ -1,0 +1,307 @@
+{
+  "trace": "/home/sjs/flash1m1224/profile_trace_20261225/rack16os7_325_20261224172209770_ascend_pt/ASCEND_PROFILER_OUTPUT/trace_view.json",
+  "event_count": 987320,
+  "total_duration_us": 805899100.09121,
+  "top_ops": [
+    {
+      "name": "Notify_Wait",
+      "count": 40002,
+      "total_us": 42985708.60298264,
+      "pct": 5.333882194199944
+    },
+    {
+      "name": "NOTIFY_WAIT_SQE",
+      "count": 39627,
+      "total_us": 40475329.713797525,
+      "pct": 5.0223817980708265
+    },
+    {
+      "name": "torch/nn/modules/module.py(1791): _call_impl",
+      "count": 1676,
+      "total_us": 30458098.390000023,
+      "pct": 3.7793935229053908
+    },
+    {
+      "name": "torch/utils/_contextlib.py(154): no_grad",
+      "count": 8,
+      "total_us": 19916238.479999997,
+      "pct": 2.471306703003629
+    },
+    {
+      "name": "threading.py(1032): _bootstrap",
+      "count": 2,
+      "total_us": 17409280.560000002,
+      "pct": 2.160230797878997
+    },
+    {
+      "name": "threading.py(1075): _bootstrap_inner",
+      "count": 2,
+      "total_us": 17409279.88,
+      "pct": 2.1602307135011882
+    },
+    {
+      "name": "tqdm/_monitor.py(69): run",
+      "count": 2,
+      "total_us": 17409277.81,
+      "pct": 2.1602304566452117
+    },
+    {
+      "name": "<string>(1): <module>",
+      "count": 1,
+      "total_us": 15392556.96,
+      "pct": 1.909985624535119
+    },
+    {
+      "name": "multiprocessing/spawn.py(122): spawn_main",
+      "count": 1,
+      "total_us": 15392554.75,
+      "pct": 1.909985350307241
+    },
+    {
+      "name": "multiprocessing/spawn.py(135): _main",
+      "count": 1,
+      "total_us": 15392554.13,
+      "pct": 1.9099852733745333
+    },
+    {
+      "name": "multiprocessing/process.py(314): _bootstrap",
+      "count": 1,
+      "total_us": 15392552.64,
+      "pct": 1.9099850884878644
+    },
+    {
+      "name": "multiprocessing/process.py(108): run",
+      "count": 1,
+      "total_us": 15392551.58,
+      "pct": 1.909984956957751
+    },
+    {
+      "name": "sglang/srt/managers/data_parallel_controller.py(1051): run_scheduler_process_with_init_pipe",
+      "count": 1,
+      "total_us": 15392550.09,
+      "pct": 1.909984772071082
+    },
+    {
+      "name": "sglang/srt/managers/scheduler.py(8473): run_scheduler_process",
+      "count": 1,
+      "total_us": 15392548.67,
+      "pct": 1.909984595870364
+    },
+    {
+      "name": "sglang/srt/managers/scheduler.py(2527): run_event_loop",
+      "count": 1,
+      "total_us": 15392547.24,
+      "pct": 1.9099844184287962
+    },
+    {
+      "name": "sglang/srt/managers/scheduler.py(8309): dispatch_event_loop",
+      "count": 1,
+      "total_us": 15392546.53,
+      "pct": 1.9099843303284372
+    },
+    {
+      "name": "sglang/srt/managers/scheduler.py(8320): _dispatch_event_loop_once",
+      "count": 1,
+      "total_us": 15392546.01,
+      "pct": 1.9099842658042308
+    },
+    {
+      "name": "torch/utils/_contextlib.py(158): DynamicGradMode",
+      "count": 1,
+      "total_us": 15392543.81,
+      "pct": 1.9099839928172029
+    },
+    {
+      "name": "sglang/srt/managers/scheduler_pp_mixin.py(305): event_loop_pp",
+      "count": 1,
+      "total_us": 15392540.78,
+      "pct": 1.9099836168396147
+    },
+    {
+      "name": "Free",
+      "count": 11103,
+      "total_us": 10810524.041999815,
+      "pct": 1.341424012109742
+    },
+    {
+      "name": "sglang/srt/managers/tp_worker.py(720): forward_batch_generation",
+      "count": 8,
+      "total_us": 10361847.139999997,
+      "pct": 1.285749933065723
+    },
+    {
+      "name": "sglang/srt/model_executor/model_runner.py(2268): forward",
+      "count": 8,
+      "total_us": 10346636.33,
+      "pct": 1.2838624995150123
+    },
+    {
+      "name": "sglang/srt/model_executor/model_runner.py(409): wrapper",
+      "count": 8,
+      "total_us": 10344411.89,
+      "pct": 1.2835864798495544
+    },
+    {
+      "name": "sglang/srt/model_executor/model_runner.py(2454): _forward_raw",
+      "count": 8,
+      "total_us": 10343866.290000001,
+      "pct": 1.2835187790666727
+    },
+    {
+      "name": "step[EXTEND bs=1 toks=32768]",
+      "count": 4,
+      "total_us": 10196591.129999999,
+      "pct": 1.2652441389804219
+    },
+    {
+      "name": "sglang/srt/model_executor/runner/eager_runner.py(200): execute",
+      "count": 4,
+      "total_us": 10171429.3,
+      "pct": 1.2621219329874942
+    },
+    {
+      "name": "sglang/srt/model_executor/runner/eager_runner.py(257): _execute_extend",
+      "count": 4,
+      "total_us": 10170983.94,
+      "pct": 1.2620666704862766
+    },
+    {
+      "name": "sglang/srt/model_executor/runner/eager_runner.py(359): _execute_extend_cp",
+      "count": 4,
+      "total_us": 10030796.6,
+      "pct": 1.244671522634128
+    },
+    {
+      "name": "threading.py(637): wait",
+      "count": 3,
+      "total_us": 10000797.08,
+      "pct": 1.2409490318165302
+    },
+    {
+      "name": "threading.py(323): wait",
+      "count": 3,
+      "total_us": 10000775.95,
+      "pct": 1.2409464099002134
+    },
+    {
+      "name": "<built-in method acquire of _thread.lock object at 0xfffe38218b00>",
+      "count": 2,
+      "total_us": 10000717.17,
+      "pct": 1.2409391161831722
+    },
+    {
+      "name": "nn.Module: DeepseekV4Model_0",
+      "count": 4,
+      "total_us": 9958247.5,
+      "pct": 1.2356692666455324
+    },
+    {
+      "name": "sglang/srt/models/deepseek_v4.py(4789): forward",
+      "count": 4,
+      "total_us": 9958062.93,
+      "pct": 1.2356463642747542
+    },
+    {
+      "name": "sglang/srt/models/deepseek_v4.py(4812): _forward_impl",
+      "count": 4,
+      "total_us": 9957960.24,
+      "pct": 1.2356336219848092
+    },
+    {
+      "name": "sglang/srt/models/deepseek_v4_platform_stage.py(260): forward",
+      "count": 84,
+      "total_us": 7572241.039999998,
+      "pct": 0.9396016249606169
+    },
+    {
+      "name": "threading.py(655): wait",
+      "count": 2,
+      "total_us": 7408167.619999999,
+      "pct": 0.9192425725703824
+    },
+    {
+      "name": "threading.py(359): wait",
+      "count": 2,
+      "total_us": 7408148.82,
+      "pct": 0.9192402397721453
+    },
+    {
+      "name": "EVENT WAIT",
+      "count": 2062,
+      "total_us": 6182225.252187396,
+      "pct": 0.7671214983969711
+    },
+    {
+      "name": "Node@launch",
+      "count": 9327,
+      "total_us": 5800244.380000027,
+      "pct": 0.7197233970534981
+    },
+    {
+      "name": "sglang/srt/managers/scheduler_pp_mixin.py(2422): _pp_launch_batch",
+      "count": 1,
+      "total_us": 5489449.09,
+      "pct": 0.6811583595736384
+    },
+    {
+      "name": "sglang/srt/observability/scheduler_stage_metrics.py(189): wrapper",
+      "count": 1,
+      "total_us": 5489178.48,
+      "pct": 0.681124780928375
+    },
+    {
+      "name": "sglang/srt/utils/nvtx_utils.py(114): wrapper",
+      "count": 1,
+      "total_us": 5489175.63,
+      "pct": 0.681124427286089
+    },
+    {
+      "name": "sglang/srt/managers/scheduler.py(6435): run_batch",
+      "count": 1,
+      "total_us": 5489173.4,
+      "pct": 0.681124150576511
+    },
+    {
+      "name": "sglang/srt/observability/scheduler_stage_metrics.py(177): wrapper",
+      "count": 55,
+      "total_us": 5379752.439999999,
+      "pct": 0.667546649374733
+    },
+    {
+      "name": "sglang/srt/utils/nvtx_utils.py(111): wrapper",
+      "count": 55,
+      "total_us": 5379495.699999999,
+      "pct": 0.6675147917885947
+    },
+    {
+      "name": "sglang/srt/managers/scheduler_pp_mixin.py(2394): _pp_launch_batch",
+      "count": 8,
+      "total_us": 4889029.55,
+      "pct": 0.6066552933793659
+    },
+    {
+      "name": "run_batch",
+      "count": 7,
+      "total_us": 4887913.510000001,
+      "pct": 0.6065168095418889
+    },
+    {
+      "name": "scheduler.run_batch",
+      "count": 7,
+      "total_us": 4883104.199999999,
+      "pct": 0.6059200462498766
+    },
+    {
+      "name": "sglang/srt/managers/scheduler.py(6428): run_batch",
+      "count": 8,
+      "total_us": 4883104.000000001,
+      "pct": 0.6059200214328743
+    },
+    {
+      "name": "sglang/srt/models/deepseek_v4.py(2753): forward",
+      "count": 84,
+      "total_us": 3504632.2100000004,
+      "pct": 0.4348723319834149
+    }
+  ]
+}

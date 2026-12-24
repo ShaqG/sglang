@@ -1,0 +1,48 @@
+{
+  "workload": {
+    "input_tokens": 131072,
+    "output_tokens": 16,
+    "count": 1,
+    "concurrency": 1,
+    "seed": 242200
+  },
+  "result": {
+    "elapsed_s": 8.189450659963768,
+    "input_tok_s": 16004.980729755065,
+    "input_qps": 0.12210831245235493,
+    "output_tok_s": 1.9537329992376788,
+    "valid_correct": 1,
+    "all_valid_correct": true
+  },
+  "capture": {
+    "server_config": "0.80 mem fraction, radix cache disabled, decode graph full/max_bs=32, PP2 + PCP8 + EP8",
+    "endpoint": "POST /start_profile",
+    "start_step": 1,
+    "num_steps": 8,
+    "activities": ["CPU", "GPU"],
+    "note": "The 128K/16 workload is a reduced-size profiling capture so the trace remains usable; it exercises two 32K prefill chunks plus decode graph execution. The full 1M/22 benchmark evidence is in performance_matrix.csv and sglang_results.json."
+  },
+  "trace_summary": {
+    "rank": "rack16os7_325 (PP0 ATTN_CP0 TP0 EP0)",
+    "event_count": 983976,
+    "top_runtime_events_us": {
+      "Notify_Wait": 46414120,
+      "NOTIFY_WAIT_SQE": 43491980,
+      "Communication": 3527730,
+      "Communication(Not Overlapped)": 3451780,
+      "AscendCL@OpType::ALLREDUCE": 2286340,
+      "AscendCL@OpType::BATCHSENDRECV": 488580,
+      "MixedQuantSparseFlashMla": 167190,
+      "QuantLightningIndexerV2": 162100
+    },
+    "top_cpu_ops_ms": {
+      "step[EXTEND bs=1 toks=32768]": 10136.57,
+      "run_batch": 5108.78,
+      "gloo:recv": 3675.57,
+      "aten::index": 2385.58,
+      "send_recv_res_dict": 1882.10,
+      "recv_res_dict_from_prev_stage": 1875.77,
+      "gloo:send": 1806.56
+    }
+  }
+}

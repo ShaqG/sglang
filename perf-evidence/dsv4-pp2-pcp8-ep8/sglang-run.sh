@@ -78,6 +78,9 @@ args=(
   --nccl-port "$port"
   --watchdog-timeout 9000
 )
+if [ -n "${SGLANG_ADMIN_API_KEY:-}" ]; then
+  args+=(--admin-api-key "$SGLANG_ADMIN_API_KEY")
+fi
 if [ -n "${SGLANG_MAX_RUNNING_REQUESTS:-}" ]; then
   args+=(--max-running-requests "$SGLANG_MAX_RUNNING_REQUESTS")
 fi

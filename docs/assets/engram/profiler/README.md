@@ -1,61 +1,50 @@
-# Engram TileLang profiler traces (Ascend 950)
+# Engram TileLang operator profiler evidence (Ascend 950)
 
-Real `torch_npu.profiler` captures on Ascend 950 (`rack13os4`, CANN 9.3.0.P250, `torch_npu 2.13.0.post1+dev20261216`), shape `T=24, D=5120, BF16`, 20 steady-state calls per case.
+Real `torch_npu.profiler` captures on Ascend 950 (`rack13os4`, CANN 9.3.0.P250, `torch_npu 2.13.0.post1+dev20261216`), shape `T=24, D=5120, BF16`. Each case captures 20 steady-state calls and then exports one representative eager call or the 20-call NPUGraph replay window.
 
-## Direct Perfetto links
-
-These links open the trace directly in Perfetto UI (URL-encoded `url` parameter, pinned to the trace commit):
-
-- [engram_gate_fwd eager compare](https://ui.perfetto.dev/#!/?url=https%3A%2F%2Fraw.githubusercontent.com%2FShaqG%2Fsglang%2F80f4785de2f76d0c0e97b7bf7785aec8ebad0fb5%2Fdocs%2Fassets%2Fengram%2Fprofiler%2Ftraces%2Fcompare%2Fengram_gate_eager_compare_trace.json)
-- [fused_weight eager compare](https://ui.perfetto.dev/#!/?url=https%3A%2F%2Fraw.githubusercontent.com%2FShaqG%2Fsglang%2F80f4785de2f76d0c0e97b7bf7785aec8ebad0fb5%2Fdocs%2Fassets%2Fengram%2Fprofiler%2Ftraces%2Fcompare%2Ffused_weight_eager_compare_trace.json)
-- [engram_gate_fwd graph replay compare](https://ui.perfetto.dev/#!/?url=https%3A%2F%2Fraw.githubusercontent.com%2FShaqG%2Fsglang%2F80f4785de2f76d0c0e97b7bf7785aec8ebad0fb5%2Fdocs%2Fassets%2Fengram%2Fprofiler%2Ftraces%2Fcompare%2Fengram_gate_graph_compare_trace.json)
-- [fused_weight graph replay compare](https://ui.perfetto.dev/#!/?url=https%3A%2F%2Fraw.githubusercontent.com%2FShaqG%2Fsglang%2F80f4785de2f76d0c0e97b7bf7785aec8ebad0fb5%2Fdocs%2Fassets%2Fengram%2Fprofiler%2Ftraces%2Fcompare%2Ffused_weight_graph_compare_trace.json)
-
-Manual import: open <https://ui.perfetto.dev/>, click **Open trace file**, and select any `*_compare_trace.json` file from `traces/compare/`.
+This is operator-level evidence for the two kernels used by the SGLang PR: `engram_gate_fwd` and `fused_weight`. In SGLang, `engram_gate_fwd` runs on every Engram forward, while `fused_weight` builds/refreshes the cached FP32 gate weight during weight setup, so its steady-state forward contribution is zero after the cache is built.
 
 ## Files
 
-- `traces/compare/engram_gate_eager_compare_trace.json`: PyTorch reference vs TileLang `engram_gate_fwd`, one representative eager call per side, both shifted to `t=0`.
-- `traces/compare/fused_weight_eager_compare_trace.json`: same for `fused_weight`.
-- `traces/compare/engram_gate_graph_compare_trace.json`: PyTorch reference vs TileLang `engram_gate_fwd`, 20 NPUGraph replay calls.
-- `traces/compare/fused_weight_graph_compare_trace.json`: same for `fused_weight`.
-- `traces/raw/`: original unmodified eager `trace_view.json` exports.
-- `traces/raw_graph/`: original unmodified NPUGraph replay `trace_view.json` exports.
-- `screenshots/`: real `ui.perfetto.dev` screenshots of the four comparison traces.
+- `traces/before/` — importable Perfetto trace for the pre-migration PyTorch path.
+- `traces/after/` — importable Perfetto trace for the TileLang path.
+- `traces/compare/` — side-by-side trace with BEFORE and AFTER on the same time axis, aligned at `t=0`.
+- `traces/raw/` — unmodified eager `trace_view.json` exports (4 runs).
+- `traces/raw_graph/` — unmodified NPUGraph replay `trace_view.json` exports (4 runs).
+- `metrics.json` / `metrics.csv` — parsed numbers used below.
+- `scripts/` — profiler and trace-builder scripts.
 
-## Perfetto tracks to inspect
+## How to import and inspect
 
-- Kernel tracks (`PyTorch 30k/79.31us`, `TileLang 1k/4.26us`, etc.): number of kernels and device time.
-- `Free` tracks: idle gaps inside the call or graph replay kernel window.
-- `span` tracks: end-to-end kernel-window duration for one call or 20-call replay.
+1. Open <https://ui.perfetto.dev/>.
+2. Click **Open trace file** and choose a `*_compare_trace.json` file (or a `before` / `after` file).
+3. Or open a pinned direct link, for example:
 
-## Summary used for PR evidence
+```text
+https://ui.perfetto.dev/#!/?url=<URL-encoded raw GitHub URL of a trace JSON>
+```
 
-| Case | PyTorch kernels | TileLang kernels | PyTorch device time | TileLang device time | Speedup |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| `engram_gate_fwd` eager, representative 1 call | 30 | 1 | 79.311 us | 4.259 us | 18.62x |
-| `fused_weight` eager, representative 1 call | 3 | 1 | 4.996 us | 2.064 us | 2.42x |
-| `engram_gate_fwd` graph replay x20 | 600 | 20 | 1357.429 us | 76.369 us | 17.78x |
-| `fused_weight` graph replay x20 | 60 | 20 | 81.006 us | 36.201 us | 2.24x |
+In Perfetto, inspect these tracks:
 
-From the 20-call aggregate `op_statistic.csv` captures, the per-call averages are:
-- `engram_gate_fwd`: TileLang **4.513 us** / 1 kernel vs PyTorch **79.190 us** / 30 kernels (**17.55x**).
-- `fused_weight`: TileLang **2.216 us** / 1 kernel vs PyTorch **5.078 us** / 3 kernels (**2.29x**).
+- `BEFORE device kernels` / `AFTER device kernels`: the actual device kernel calls. Kernel names are visible when you zoom into a short window.
+- `BEFORE ...` / `AFTER ...` process names: kernel count, device time, and call/replay span.
+- `BEFORE Free ...` / `AFTER Free ...`: idle gaps inside the call/replay kernel window. The raw `Free` lane also contains replay start/end synchronization outside that window; the comparison traces clip to the kernel window so the lane shows only internal gaps.
 
-## Bubble / idle-gap check (NPUGraph replay)
+For a quick visual check, zoom to about `0–22 us` in the eager comparison trace: the BEFORE track shows the chain of `aclnn...` elementwise/reduction kernels, while the AFTER track shows one `engram_gate_fwd_kernel_asc_kernel` call. For the bubble check, use the graph comparison trace: the BEFORE replay has 600 kernels across 20 calls, while AFTER has 20 kernels across 20 calls, with lower internal `Free`.
 
-Graph replay removes host launch gaps. Inside the replay kernel window (excluding replay start/end synchronisation):
-- `engram_gate_fwd`: TileLang internal `Free` **0.419 us** over 20 kernels vs PyTorch **13.193 us** over 600 kernels.
-- `fused_weight`: TileLang internal `Free` **0.418 us** over 20 kernels vs PyTorch **1.299 us** over 60 kernels.
+## Summary
 
-The `Free` lane reports a ~0.022 us timestamp-quantization boundary per kernel transition, so its total scales with kernel count. The TileLang graph trace has exactly one kernel per call and no new inter-kernel bubble; PyTorch has 30x/3x as many kernel boundaries in the same replay.
+| Case | Before kernels | After kernels | Before device time | After device time | Device speedup | Before span | After span | Before internal Free | After internal Free |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `engram_gate_fwd` eager, 1 call | 30 | **1** | 79.311 us | **4.259 us** | **18.62x** | 207.348 us | **4.259 us** | 128.038 us | **0.000 us** |
+| `fused_weight` eager, 1 call | 3 | **1** | 4.996 us | **2.064 us** | **2.42x** | 21.535 us | **2.064 us** | 16.539 us | **0.000 us** |
+| `engram_gate_fwd` graph replay x20 | 600 | **20** | 1357.429 us | **76.369 us** | **17.78x** | 1370.607 us | **76.787 us** | 13.193 us | **0.419 us** |
+| `fused_weight` graph replay x20 | 60 | **20** | 81.006 us | **36.201 us** | **2.24x** | 82.304 us | **36.619 us** | 1.299 us | **0.418 us** |
 
-The raw graph traces also contain the capture harness's replay-start wait (~3.3-3.5 us) and final synchronisation (~0.7 us) in the full `Free` lane. Those are outside the kernel window and are not bubbles introduced by the fused operator.
+The eager span includes host launch gaps between kernels in the profiler trace. NPUGraph replay removes host launch gaps, so the graph traces are the direct evidence for inter-kernel bubbles.
 
-## Source
+### What the visualization proves
 
-Trace files (pinned):
-- `https://raw.githubusercontent.com/ShaqG/sglang/80f4785de2f76d0c0e97b7bf7785aec8ebad0fb5/docs/assets/engram/profiler/traces/compare/engram_gate_eager_compare_trace.json`
-- `https://raw.githubusercontent.com/ShaqG/sglang/80f4785de2f76d0c0e97b7bf7785aec8ebad0fb5/docs/assets/engram/profiler/traces/compare/fused_weight_eager_compare_trace.json`
-- `https://raw.githubusercontent.com/ShaqG/sglang/80f4785de2f76d0c0e97b7bf7785aec8ebad0fb5/docs/assets/engram/profiler/traces/compare/engram_gate_graph_compare_trace.json`
-- `https://raw.githubusercontent.com/ShaqG/sglang/80f4785de2f76d0c0e97b7bf7785aec8ebad0fb5/docs/assets/engram/profiler/traces/compare/fused_weight_graph_compare_trace.json`
+- **Operator replacement/fusion**: the BEFORE device-kernel track contains 30 `aclnn...` kernels for `engram_gate_fwd` (16 distinct ops) and 3 kernels for `fused_weight`. The AFTER track contains one TileLang kernel for each operator.
+- **Performance benefit**: on the same device, inputs, and capture window, device time drops from `79.311 us` to `4.259 us` for `engram_gate_fwd` eager (`18.62x`) and from `1357.429 us` to `76.369 us` for the 20-call graph replay (`17.78x`). `fused_weight` drops from `4.996 us` to `2.064 us` eager (`2.42x`) and from `81.006 us` to `36.201 us` graph replay (`2.24x`).
+- **No new inter-kernel bubble**: in graph replay, the AFTER timeline has exactly one kernel per call. Internal `Free` drops from `13.193 us` to `0.419 us` for gate and from `1.299 us` to `0.418 us` for fused weight. The remaining ~0.022 us per boundary is timestamp quantization; replay start/end waits are outside the clipped kernel window.

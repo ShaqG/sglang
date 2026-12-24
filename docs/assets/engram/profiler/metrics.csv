@@ -1,5 +1,5 @@
-mode,op,file,torch_kernels,tilelang_kernels,torch_device_us,tilelang_device_us,torch_span_us,tilelang_span_us,torch_internal_free_us,tilelang_internal_free_us,speedup_device
-eager,engram_gate_fwd,engram_gate_eager_compare_trace.json,30,1,79.311,4.259,207.348,4.259,128.038,0.0,18.622
-eager,fused_weight,fused_weight_eager_compare_trace.json,3,1,4.996,2.064,21.535,2.064,16.539,0.0,2.421
-graph,engram_gate_fwd,engram_gate_graph_compare_trace.json,600,20,1357.429,76.369,1370.607,76.787,13.193,0.419,17.775
-graph,fused_weight,fused_weight_graph_compare_trace.json,60,20,81.006,36.201,82.304,36.619,1.299,0.418,2.238
+mode,op,before_kernels,after_kernels,before_device_us,after_device_us,before_span_us,after_span_us,before_internal_free_us,after_internal_free_us,speedup_device,speedup_span,before_file,after_file,compare_file
+eager,engram_gate_fwd,30,1,79.311,4.259,207.348,4.259,128.038,0.0,18.622,48.685,traces/before/engram_gate_eager_before_trace.json,traces/after/engram_gate_eager_after_trace.json,traces/compare/engram_gate_eager_compare_trace.json
+graph,engram_gate_fwd,600,20,1357.429,76.369,1370.607,76.787,13.193,0.419,17.775,17.849,traces/before/engram_gate_graph_before_trace.json,traces/after/engram_gate_graph_after_trace.json,traces/compare/engram_gate_graph_compare_trace.json
+eager,fused_weight,3,1,4.996,2.064,21.535,2.064,16.539,0.0,2.421,10.434,traces/before/fused_weight_eager_before_trace.json,traces/after/fused_weight_eager_after_trace.json,traces/compare/fused_weight_eager_compare_trace.json
+graph,fused_weight,60,20,81.006,36.201,82.304,36.619,1.299,0.418,2.238,2.248,traces/before/fused_weight_graph_before_trace.json,traces/after/fused_weight_graph_after_trace.json,traces/compare/fused_weight_graph_compare_trace.json

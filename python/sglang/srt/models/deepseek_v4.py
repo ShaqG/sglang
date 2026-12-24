@@ -5260,7 +5260,16 @@ class DeepseekV4Model(nn.Module):
                 ids = torch.cat([ids, ids.new_zeros(pad, *ids.shape[1:])])
         return ids
 
-    def _prepare_engram(self, input_ids, forward_batch, cp_extend, local_rows):
+    def _prepare_engram(
+        self,
+        input_ids,
+        forward_batch,
+        cp_extend,
+        local_rows,
+        *,
+        preforked=False,
+        defer_late_layers=False,
+    ):
         if self.engram_hasher is None:
             return None
         if (
@@ -5274,7 +5283,8 @@ class DeepseekV4Model(nn.Module):
         stream = self._engram_hash_stream(forward_batch)
         if stream is not None:
             main = torch.npu.current_stream()
-            stream.wait_stream(main)
+            if not preforked:
+                stream.wait_stream(main)
         with torch.npu.stream(stream) if stream is not None else nullcontext():
             ids = self._engram_hash_ids(input_ids, forward_batch, cp_extend, local_rows)
             ready = stream.record_event() if stream is not None else None
@@ -5290,6 +5300,11 @@ class DeepseekV4Model(nn.Module):
                 ):
                     # A bounded replay tail may shrink or skip these layers.
                     continue
+                if defer_late_layers and i != min(self.engram_layout.layer_ids):
+                    # Start the first eager layer after the first mHC; submit
+                    # later layers closer to their consumer so they do not
+                    # compete with the dense front layers.
+                    continue
                 if not engram.prefetch(ids[:, engram.layer_hash_index], forward_batch):
                     inline = True
         if stream is not None and inline:
@@ -5298,6 +5313,31 @@ class DeepseekV4Model(nn.Module):
             if not is_device_stream_capturing(ids.device):
                 ids.record_stream(main)
         return ids
+
+    def _launch_deferred_engram_prefetch(
+        self, hash_ids, forward_batch, stream
+    ):
+        """Submit eager lookups for later Engram layers near their consumer."""
+        first_layer = min(self.engram_layout.layer_ids)
+        main = torch.npu.current_stream()
+        stream.wait_stream(main)
+        with torch.npu.stream(stream):
+            for layer_id in self.engram_layout.layer_ids:
+                if layer_id == first_layer:
+                    continue
+                if (
+                    self.late_layer_start is not None
+                    and layer_id >= self.late_layer_start
+                    and forward_batch.forward_mode.is_extend_without_speculative()
+                ):
+                    continue
+                engram = self.layers[layer_id].engram
+                if engram is None:
+                    continue
+                if not engram.prefetch(
+                    hash_ids[:, engram.layer_hash_index], forward_batch
+                ):
+                    main.wait_stream(stream)
 
     def _forward_layers_hc_pre_from_prev(
         self,
@@ -5313,9 +5353,62 @@ class DeepseekV4Model(nn.Module):
         cp_extend = (
             is_cp_active(forward_batch) and forward_batch.forward_mode.is_extend()
         )
-        hash_ids = self._prepare_engram(
-            input_ids, forward_batch, cp_extend, hidden_states.shape[0]
-        )
+        after_mix = None
+        deferred_prefetch = None
+        if (
+            _is_npu
+            and self.engram_hasher is not None
+            and self.engram_hasher.offload_stream is not None
+            and self.late_layer_start is None
+            and forward_batch.forward_mode.is_extend_without_speculative()
+            and self.start_layer < min(self.engram_layout.layer_ids)
+            and not is_in_breakable_cuda_graph()
+        ):
+            # Enqueue the first mHC on main before submitting eager lookups.
+            # Fork here so only input preparation precedes them on device.
+            self.engram_hasher.offload_stream.wait_stream(torch.npu.current_stream())
+            local_rows = hidden_states.shape[0]
+
+            def after_mix():
+                nonlocal hash_ids, deferred_prefetch
+                hash_ids = self._prepare_engram(
+                    input_ids,
+                    forward_batch,
+                    cp_extend,
+                    local_rows,
+                    preforked=True,
+                    defer_late_layers=True,
+                )
+                stream = self.engram_hasher.offload_stream
+                late_layers = [
+                    layer_id
+                    for layer_id in self.engram_layout.layer_ids
+                    if layer_id != min(self.engram_layout.layer_ids)
+                    and self.layers[layer_id].engram is not None
+                    and not (
+                        self.late_layer_start is not None
+                        and layer_id >= self.late_layer_start
+                    )
+                ]
+                if late_layers:
+                    first_late = min(late_layers)
+                    trigger_layer = max(self.start_layer, first_late - 1)
+                    deferred_prefetch = (trigger_layer, stream)
+
+            def launch_deferred_prefetch():
+                nonlocal deferred_prefetch
+                if deferred_prefetch is None:
+                    return
+                stream = deferred_prefetch[1]
+                deferred_prefetch = None
+                self._launch_deferred_engram_prefetch(
+                    hash_ids, forward_batch, stream
+                )
+
+        else:
+            hash_ids = self._prepare_engram(
+                input_ids, forward_batch, cp_extend, hidden_states.shape[0]
+            )
         tail = None
         if (
             self.late_layer_start is not None
@@ -5558,13 +5651,17 @@ class DeepseekV4Model(nn.Module):
                             capture_dspark=capture_dspark,
                         )
                         continue
+                    if deferred_prefetch is not None and i == deferred_prefetch[0]:
+                        after_mix = launch_deferred_prefetch
                     state = self.layers[i].forward_hc_pre_from_prev(
                         positions=positions,
                         state=state,
                         input_ids=input_ids,
                         forward_batch=forward_batch,
                         input_ids_global=input_ids_global,
+                        after_mix=after_mix,
                     )
+                    after_mix = None
         if _is_cuda:
             state = residual_batch.read_output(
                 hidden_states, forward_batch, hc_boundary.FinalRead(), None

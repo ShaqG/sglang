@@ -414,8 +414,10 @@ class EngramHasher(nn.Module):
         if (
             mode.is_extend()
             and not mode.is_target_verify()
-            and envs.SGLANG_OPT_ENGRAM_EXTEND_HASH.get()
-            and _cuda_kernels(input_ids)
+            and (
+                (envs.SGLANG_OPT_ENGRAM_EXTEND_HASH.get() and _cuda_kernels(input_ids))
+                or (self.offload_stream is not None and _npu_triton_hash(input_ids))
+            )
             and forward_batch.extend_seq_lens_cpu is not None
         ):
             history = forward_batch.engram_history
@@ -665,7 +667,9 @@ class EngramHasher(nn.Module):
     ) -> None:
         """Commit anchor + accepted drafts; the bonus is the next block's anchor."""
         assert self.history is not None, "EngramHasher.init_history was not called"
-        if _cuda_kernels(self.history):
+        if _cuda_kernels(self.history) or (
+            self.offload_stream is not None and _npu_triton_hash(self.history)
+        ):
             engram_commit_history(
                 self.history, verify_ids_2d, req_pool_indices, commit_lens
             )

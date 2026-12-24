@@ -395,6 +395,56 @@ class TestEngramWkvSideStream(CustomTestCase):
         self.assertEqual(ids[:, 0, 0].tolist(), [1, 3, 0])
         self.forward_layer(model.layers[0].engram, ids[:, 0])
 
+    def test_deferred_late_layer_prefetch_starts_only_when_requested(self):
+        model = self.model()
+        first = model.layers[0].engram
+        late = self.layer(14)
+        model.engram_layout = SimpleNamespace(layer_ids=[0, 14])
+        model.layers = [SimpleNamespace(engram=first)] + [
+            SimpleNamespace(engram=None) for _ in range(13)
+        ] + [SimpleNamespace(engram=late)]
+        model.engram_hasher = Mock(
+            side_effect=lambda ids, batch: (
+                self.npu.current.submit("hash"),
+                ids[:, None, None].expand(-1, 15, 4).clone(),
+            )[1]
+        )
+        model.engram_hasher.offload_stream = self.manager.prefetch_stream()
+        self.batch.forward_mode = ForwardMode.EXTEND
+        self.npu.ops.clear()
+
+        ids = model._prepare_engram(
+            torch.arange(2),
+            self.batch,
+            False,
+            2,
+            defer_late_layers=True,
+        )
+        self.assertEqual(
+            self.npu.ops,
+            [
+                "side0:wait(main:start)",
+                "side0:hash",
+                "side0:gather0",
+                "side1:wait(side0:gather0)",
+                "side1:wkv0",
+            ],
+        )
+        self.assertFalse(any("gather14" in op for op in self.npu.ops))
+
+        model._launch_deferred_engram_prefetch(
+            ids, self.batch, model.engram_hasher.offload_stream
+        )
+        self.assertEqual(
+            self.npu.ops[-4:],
+            [
+                "side0:wait(main:start)",
+                "side0:gather14",
+                "side1:wait(side0:gather14)",
+                "side1:wkv14",
+            ],
+        )
+
     def test_bounded_tail_uses_live_rows(self):
         model = self.model()
         model.late_layer_start = 0

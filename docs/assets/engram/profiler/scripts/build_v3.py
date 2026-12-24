@@ -2,8 +2,8 @@ import json, shutil, statistics
 from decimal import Decimal
 from pathlib import Path
 
-ROOT = Path(r"C:\Users\admin\Documents\ChatGPT\DeepInfer\outputs\engram-profiler-visual")
-OUT = ROOT / "deliverables_v3"
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT
 RAW = OUT / "traces" / "raw"
 RAW_GRAPH = OUT / "traces" / "raw_graph"
 COMPARE = OUT / "traces" / "compare"
@@ -11,8 +11,8 @@ BEFORE = OUT / "traces" / "before"
 AFTER = OUT / "traces" / "after"
 for d in (RAW, RAW_GRAPH, COMPARE, BEFORE, AFTER):
     d.mkdir(parents=True, exist_ok=True)
-EAGER_SRC = ROOT / "traces_renamed"
-GRAPH_SRC = ROOT / "profiles_graph_local"
+EAGER_SRC = RAW
+GRAPH_SRC = RAW_GRAPH
 
 def load(p): return json.load(open(p, encoding="utf-8"))
 def dec(v): return Decimal(str(v))
@@ -102,6 +102,15 @@ def summary_text(side, s, mode):
 def add_summary(out,pid,side,s,source):
     out.append({"name":summary_text(side,s,"eager"),"pid":pid,"tid":1,"ph":"X","ts":0.0,"dur":s["span_us"],"args":{"side":side,"derived_from":source,"kernel_count":s["kernels"],"device_us":s["device_us"],"span_us":s["span_us"],"internal_free_us":s["internal_free_us"]}})
 
+def add_empty_free_note(out, pid, side, s, source):
+    """Make a zero internal-Free result visible in Perfetto without inventing a gap."""
+    if s["free_events"]:
+        return
+    out.append({"name": f"{side}: 0.000 us internal Free (no idle gap)", "pid": pid, "tid": 1,
+                "ph": "X", "ts": 0.0, "dur": 0.01,
+                "args": {"side": side, "derived_from": source, "internal_free_us": 0.0,
+                         "note": "no inter-kernel idle gap inside the kernel window"}})
+
 def write_single(path, side, s, source, mode):
     pids={"summary":53001,"kernel":53002,"free":53003}
     out=[]
@@ -111,6 +120,7 @@ def write_single(path, side, s, source, mode):
     add_summary(out,pids["summary"],side,s,source)
     add_events(out,pids["kernel"],s["events"],source)
     add_events(out,pids["free"],s["free_events"],source)
+    add_empty_free_note(out,pids["free"],side,s,source)
     json.dump(out,open(path,"w",encoding="utf-8"),separators=(",",":"))
 
 def write_compare(path, ps, ts, before_src, after_src, mode):
@@ -128,6 +138,8 @@ def write_compare(path, ps, ts, before_src, after_src, mode):
     add_events(out,pids["ak"],ts["events"],after_src)
     add_events(out,pids["bf"],ps["free_events"],before_src)
     add_events(out,pids["af"],ts["free_events"],after_src)
+    add_empty_free_note(out,pids["bf"],"BEFORE",ps,before_src)
+    add_empty_free_note(out,pids["af"],"AFTER",ts,after_src)
     json.dump(out,open(path,"w",encoding="utf-8"),separators=(",",":"))
 
 def build_case(op, mode):
@@ -152,11 +164,6 @@ metrics=[]
 for op in ("engram_gate_fwd","fused_weight"):
     for mode in ("eager","graph"):
         metrics.append(build_case(op,mode))
-
-for name in ["engram_gate_fwd_tilelang_trace.json","engram_gate_fwd_torch_native_trace.json","fused_weight_tilelang_trace.json","fused_weight_torch_native_trace.json"]:
-    shutil.copy2(EAGER_SRC/name,RAW/name)
-for name in ["engram_gate_fwd_tilelang_graph_trace.json","engram_gate_fwd_torch_native_graph_trace.json","fused_weight_tilelang_graph_trace.json","fused_weight_torch_native_graph_trace.json"]:
-    shutil.copy2(GRAPH_SRC/name,RAW_GRAPH/name)
 
 json.dump(metrics,open(OUT/"metrics.json","w",encoding="utf-8"),indent=2)
 with open(OUT/"metrics.csv","w",encoding="utf-8") as f:

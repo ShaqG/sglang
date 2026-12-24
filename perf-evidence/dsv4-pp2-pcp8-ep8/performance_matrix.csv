@@ -1,0 +1,17 @@
+﻿run,config,concurrency,input_tok_s,input_qps,output_tok_s,valid_correct,notes
+sgl_base,"baseline, decode graph disabled, radix enabled",1,4863.61,0.00486361,4.98,1/1,cold single request
+sgl_graph_c1,"decode graph 32, radix enabled",1,17006.23,0.01700623,17.41,1/1,cold single request
+sgl_graph_c2,"decode graph 32, radix enabled",2,23743.44,0.02374344,24.31,2/2,cold
+sgl_graph_c4,"decode graph 32, radix enabled",4,29373.57,0.02937357,30.08,4/4,cold
+sgl_graph_c8,"decode graph 32, radix enabled",8,33488.95,0.03348895,34.29,8/8,cold
+sgl_graph_c16,"decode graph 32, radix enabled",16,35634.64,0.03563464,36.49,16/16,cold
+sgl_graph_c18,"decode graph 32, radix enabled",18,49899.0,0.049899,51.1,18/18,cache-contaminated: seed overlap with prior 16-request run
+sgl_graph_c19,"decode graph 32, radix enabled",19,56445.52,0.05644552,57.8,19/19,RETRACTED as cold result: first 8 requests hit ~999424 cached tokens each
+sgl_mem80_c22,"decode graph 32, radix enabled, mem 0.80",22,35885.92,0.03588592,36.75,22/22,cold
+sgl_cold80_c22,"decode graph 32, radix DISABLED, mem 0.80",22,39224.36,0.03922436,40.17,22/22,FINAL COLD RESULT; cached-token=0 for all 22 requests
+sgl_a2a_c22,"alltoallv prefill, radix disabled, mem 0.80",22,38387.01,0.03838701,39.31,22/22,2.1% slower than allgather
+sgl_graph64_c19,"decode graph max_bs 64, radix enabled",19,35379.57,0.03537957,36.23,19/19,slower than graph 32
+sgl_mem86_c24,"mem 0.86, radix enabled",24,539373.74,0.53937374,552.32,0/24,INVALID: HCCL OOM/crash
+sgl_mem82_c23,"mem 0.82, radix disabled",23,526843.54,0.52684354,539.49,0/23,INVALID: HCCL OOM/crash
+sgl_mixed_c22,"enable-mixed-chunk, mem 0.80",22,581988.35,0.58198835,595.96,0/22,INVALID: NPU OOM/crash
+sgl_prefill65b_c22,"max-prefill-tokens 65536, mem 0.80",22,2411934.23,2.41193423,2469.82,0/22,INVALID: AICPU error 507018

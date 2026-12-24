@@ -1,0 +1,577 @@
+{
+  "metadata": {
+    "framework": "SGLang",
+    "image": "lmsysorg/sglang:cann9.3.0.P250-950-test1",
+    "image_id_prefix": "b7ffbe8aa598",
+    "sglang_version": "1.0.2.dev463+geaf39e079",
+    "container": "sjs_sgl_main",
+    "hosts": [
+      "177.71.21.7",
+      "177.71.21.8"
+    ],
+    "model_path": "/mnt/weight/HF-DeepSeek-V4-Flash/DeepSeek-V4-Flash-BF16-W8A8-MXFP8",
+    "topology": {
+      "tp_size": 8,
+      "pp_size": 2,
+      "ep_size": 8,
+      "attn_cp_size": 8
+    },
+    "chunk": {
+      "chunked_prefill_size": 32768,
+      "per_card_chunk": 4096
+    },
+    "workload": {
+      "input_tokens_per_request": 1000000,
+      "output_tokens_per_request": 1024,
+      "context_length": 1048576
+    },
+    "effective_config": {
+      "mem_fraction_static": 0.8,
+      "disable_radix_cache": true,
+      "decode_graph_backend": "full",
+      "decode_graph_max_bs": 32,
+      "moe_a2a_backend": "ascend_ops",
+      "moe_ascend_ops_config": {
+        "prefill": "allgather",
+        "decode": "low_latency"
+      },
+      "cp_strategy": "zigzag",
+      "kv_cache_dtype": "bfloat16",
+      "max_total_num_tokens": 22504704
+    },
+    "sla": null,
+    "best_measured_cold": {
+      "run": "sgl_cold80_c22",
+      "concurrency": 22,
+      "requests": 22,
+      "elapsed_s": 560.8760005800286,
+      "input_tok_s": 39224.35614511719,
+      "input_qps": 0.03922435614511719,
+      "output_tok_s": 40.165740692600004,
+      "valid_correct": 22,
+      "all_valid_correct": true,
+      "ttft_median_s": 268.49966233500163,
+      "ttft_min_s": 30.156939660024364,
+      "ttft_max_s": 507.1092740300228,
+      "tpot_median_ms": 285.73336731181604,
+      "tpot_min_ms": 52.55007435972115,
+      "tpot_max_ms": 518.6527468328285
+    },
+    "total_requests_valid_correct": 22,
+    "total_requests": 22,
+    "measurement_scope": "All 22 requests were cold: radix cache disabled and logs show cached-token=0.",
+    "notes": [
+      "All reported final numbers are from SGLang /generate streaming tests.",
+      "Earlier 56,445 tok/s result is retracted as a cold-throughput result because the first 8 requests reused about 999,424 cached prefix tokens each.",
+      "The final measured run used 22 concurrent requests, each exactly 1,000,000 input tokens and 1,024 output tokens, temperature=0, ignore_eos=true.",
+      "Every request embedded a unique retrieval needle and all 22 retrieved it correctly.",
+      "No TTFT/TPOT SLA filter was applied.",
+      "Higher-concurrency or higher-memory variants were tested but excluded because they produced invalid results or OOM/AICPU failures."
+    ]
+  },
+  "summaries": [
+    {
+      "run": "sgl_cold80_c22",
+      "concurrency": 22,
+      "requests": 22,
+      "elapsed_s": 560.8760005800286,
+      "input_tok_s": 39224.35614511719,
+      "input_qps": 0.03922435614511719,
+      "output_tok_s": 40.165740692600004,
+      "valid_correct": 22,
+      "all_valid_correct": true,
+      "ttft_median_s": 268.49966233500163,
+      "ttft_min_s": 30.156939660024364,
+      "ttft_max_s": 507.1092740300228,
+      "tpot_median_ms": 285.73336731181604,
+      "tpot_min_ms": 52.55007435972115,
+      "tpot_max_ms": 518.6527468328285
+    }
+  ],
+  "requests": [
+    {
+      "index": 0,
+      "seed": 241700,
+      "needle": "38666622",
+      "position": 479962,
+      "body_sha256": "69c5dbd4f175fe63bd8ab99a0bf8b7ca5c8e618c5f36e311b832e546301663a7",
+      "utc": "2026-12-24T15:21:53.821279+00:00",
+      "start_s": 452600.32952966,
+      "end_s": 453161.06853771,
+      "input_tokens": 1000000,
+      "output_tokens": 1024,
+      "finish": {
+        "type": "length",
+        "length": 1024,
+        "ignored_stop": null
+      },
+      "valid": true,
+      "ttft_s": 30.156939660024364,
+      "tpot_ms": 518.6527468328285,
+      "correct": true,
+      "preview": "38666622\n\n**Field Manual for Water Quality Monitoring in Rivers**\n\n**Section 1: Introduction to River Water Quality Monitoring**\nRiver water quality monitoring is a systematic process of collecting and analyzing water samples to assess the "
+    },
+    {
+      "index": 1,
+      "seed": 241701,
+      "needle": "20837583",
+      "position": 50013,
+      "body_sha256": "af63be2a54149838b7b22f0bb83025ef4ae008742ad76a18070a6bcc6d83b1d4",
+      "utc": "2026-12-24T15:21:53.823404+00:00",
+      "start_s": 452600.33163141,
+      "end_s": 453161.17738145,
+      "input_tokens": 1000000,
+      "output_tokens": 1024,
+      "finish": {
+        "type": "length",
+        "length": 1024,
+        "ignored_stop": null
+      },
+      "valid": true,
+      "ttft_s": 53.03772172000026,
+      "tpot_ms": 496.39093275657626,
+      "correct": true,
+      "preview": "20837583\n\n**Field Manual for Water Quality Monitoring in Rivers**\n\n**1. Introduction and Purpose**\nThis manual provides a standardized protocol for monitoring water quality in riverine environments. The purpose is to ensure consistent, reli"
+    },
+    {
+      "index": 2,
+      "seed": 241702,
+      "needle": "61457969",
+      "position": 929908,
+      "body_sha256": "b75debd0d8d6dfc5ea952eded5bcceae9cc621704c8112e42e1aafade2254331",
+      "utc": "2026-12-24T15:21:53.823684+00:00",
+      "start_s": 452600.33190898,
+      "end_s": 453161.18077232,
+      "input_tokens": 1000000,
+      "output_tokens": 1024,
+      "finish": {
+        "type": "length",
+        "length": 1024,
+        "ignored_stop": null
+      },
+      "valid": true,
+      "ttft_s": 75.44792539003538,
+      "tpot_ms": 474.4877033333343,
+      "correct": true,
+      "preview": "61457969\n\n**Field Manual for Water Quality Monitoring in Rivers**\n\n**Section 1: Introduction and Scope**\nThis manual provides a comprehensive, standardized protocol for monitoring water quality in riverine environments. It is designed for f"
+    },
+    {
+      "index": 3,
+      "seed": 241703,
+      "needle": "94713492",
+      "position": 289984,
+      "body_sha256": "575996a0b2ca7a793500c7b02da15608d03c2ec1118e404b53997407eba2eb58",
+      "utc": "2026-12-24T15:21:53.823869+00:00",
+      "start_s": 452600.33209234,
+      "end_s": 453161.07634724,
+      "input_tokens": 1000000,
+      "output_tokens": 1024,
+      "finish": {
+        "type": "length",
+        "length": 1024,
+        "ignored_stop": null
+      },
+      "valid": true,
+      "ttft_s": 120.79870853002649,
+      "tpot_ms": 430.0542780742566,
+      "correct": true,
+      "preview": "94713492\n\n**Field Manual for Water Quality Monitoring in Rivers**\n\n**Section 1: Introduction and Scope**\nThis manual provides a comprehensive, standardized protocol for monitoring water quality in riverine environments. It is designed for f"
+    },
+    {
+      "index": 4,
+      "seed": 241704,
+      "needle": "42331349",
+      "position": 759929,
+      "body_sha256": "6c1d523a45e4902bf72d279b0f33a90f2ebab036fc6f528b45aef508fedb2af7",
+      "utc": "2026-12-24T15:21:53.824026+00:00",
+      "start_s": 452600.33225004,
+      "end_s": 453161.07333356,
+      "input_tokens": 1000000,
+      "output_tokens": 1024,
+      "finish": {
+        "type": "length",
+        "length": 1024,
+        "ignored_stop": null
+      },
+      "valid": true,
+      "ttft_s": 98.32670494995546,
+      "tpot_ms": 452.0179439687242,
+      "correct": true,
+      "preview": "42331349\n\n**Field Manual for Water Quality Monitoring in Rivers**\n\n**1. Introduction and Scope**\nThis manual provides a comprehensive, standardized protocol for monitoring water quality in riverine environments. It is designed for field tea"
+    },
+    {
+      "index": 5,
+      "seed": 241705,
+      "needle": "57544609",
+      "position": 479962,
+      "body_sha256": "daa2012722adb8522cf259b4aad481269400615e81f374dfc038b2d04682beb2",
+      "utc": "2026-12-24T15:21:53.824340+00:00",
+      "start_s": 452600.33256302,
+      "end_s": 453161.18354585,
+      "input_tokens": 1000000,
+      "output_tokens": 1024,
+      "finish": {
+        "type": "length",
+        "length": 1024,
+        "ignored_stop": null
+      },
+      "valid": true,
+      "ttft_s": 143.65356821997557,
+      "tpot_ms": 407.8175925806971,
+      "correct": true,
+      "preview": "57544609\n\n**Field Manual for Water Quality Monitoring in Rivers**\n\n**1. Introduction and Scope**\nThis manual provides a comprehensive, standardized protocol for monitoring water quality in riverine environments. It is designed for field tea"
+    },
+    {
+      "index": 6,
+      "seed": 241706,
+      "needle": "89717243",
+      "position": 50013,
+      "body_sha256": "813d1f2ef00d8e4c8ead3ffe9dd1646ecf75805bde0baa6a46d03173e32299f3",
+      "utc": "2026-12-24T15:21:53.824476+00:00",
+      "start_s": 452600.33269848,
+      "end_s": 453161.18630883,
+      "input_tokens": 1000000,
+      "output_tokens": 1024,
+      "finish": {
+        "type": "length",
+        "length": 1024,
+        "ignored_stop": null
+      },
+      "valid": true,
+      "ttft_s": 166.16396864998387,
+      "tpot_ms": 385.8158586705868,
+      "correct": true,
+      "preview": "89717243\n\n**Field Manual for Water Quality Monitoring in Rivers**\n\n**1. Introduction and Scope**\nThis manual provides a comprehensive, standardized protocol for monitoring water quality in riverine environments. It is designed for field tea"
+    },
+    {
+      "index": 7,
+      "seed": 241707,
+      "needle": "86535160",
+      "position": 929908,
+      "body_sha256": "66609ca2adda8433a04d39a78063f49a4c1e8a8e6d51c535902b49c18de946c3",
+      "utc": "2026-12-24T15:21:53.824608+00:00",
+      "start_s": 452600.33283389,
+      "end_s": 453161.07919782,
+      "input_tokens": 1000000,
+      "output_tokens": 1024,
+      "finish": {
+        "type": "length",
+        "length": 1024,
+        "ignored_stop": null
+      },
+      "valid": true,
+      "ttft_s": 189.07487538002897,
+      "tpot_ms": 363.3152211338959,
+      "correct": true,
+      "preview": "86535160\n\n**Field Manual for Water Quality Monitoring in Rivers**\n\n**1. Introduction and Purpose**\nThis manual provides a standardized protocol for monitoring water quality in riverine environments. The primary purpose is to collect consist"
+    },
+    {
+      "index": 8,
+      "seed": 241708,
+      "needle": "89328276",
+      "position": 289984,
+      "body_sha256": "a99570afe0fdc3d6f40fd65dbad2b894eca506438139c1625de058badbd5454c",
+      "utc": "2026-12-24T15:21:53.824731+00:00",
+      "start_s": 452600.33295338,
+      "end_s": 453161.08200838,
+      "input_tokens": 1000000,
+      "output_tokens": 1024,
+      "finish": {
+        "type": "length",
+        "length": 1024,
+        "ignored_stop": null
+      },
+      "valid": true,
+      "ttft_s": 211.5400437999633,
+      "tpot_ms": 341.3577651808595,
+      "correct": true,
+      "preview": "89328276\n\n**Field Manual for Water Quality Monitoring in Rivers**\n\n**1. Introduction and Scope**\nThis manual provides a comprehensive, standardized protocol for monitoring water quality in riverine environments. It is designed for field tea"
+    },
+    {
+      "index": 9,
+      "seed": 241709,
+      "needle": "58712783",
+      "position": 759929,
+      "body_sha256": "01efc368a582614ada7d86acf8a6f4da281e7ca45f48ff924c4ef30591765782",
+      "utc": "2026-12-24T15:21:53.824844+00:00",
+      "start_s": 452600.33306596,
+      "end_s": 453161.18907448,
+      "input_tokens": 1000000,
+      "output_tokens": 1024,
+      "finish": {
+        "type": "length",
+        "length": 1024,
+        "ignored_stop": null
+      },
+      "valid": true,
+      "ttft_s": 234.47736457001884,
+      "tpot_ms": 319.04069213102184,
+      "correct": true,
+      "preview": "58712783\n\n**Field Manual for Water Quality Monitoring in Rivers**\n\n**1. Introduction and Scope**\nThis manual provides a comprehensive, standardized protocol for monitoring water quality in riverine environments. It is designed for field tea"
+    },
+    {
+      "index": 10,
+      "seed": 241710,
+      "needle": "50720701",
+      "position": 479962,
+      "body_sha256": "6abc273233616eb7fe972d5a91ca62c2e737862955656da5bcec56669714bce1",
+      "utc": "2026-12-24T15:21:53.825092+00:00",
+      "start_s": 452600.3333146,
+      "end_s": 453161.19177377,
+      "input_tokens": 1000000,
+      "output_tokens": 1024,
+      "finish": {
+        "type": "length",
+        "length": 1024,
+        "ignored_stop": null
+      },
+      "valid": true,
+      "ttft_s": 257.0495255200076,
+      "tpot_ms": 296.9784126979461,
+      "correct": true,
+      "preview": "50720701\n\n**Field Manual: Water Quality Monitoring in Rivers**\n\n**1. Introduction and Purpose**\nThis manual provides a standardized protocol for monitoring water quality in riverine environments. The primary purpose is to collect consistent"
+    },
+    {
+      "index": 11,
+      "seed": 241711,
+      "needle": "10267560",
+      "position": 50013,
+      "body_sha256": "98bb8b077b5f130c6e8d08cb766b3fbed0087c20b1afa2fdb2afc9a808e9d27f",
+      "utc": "2026-12-24T15:21:53.825196+00:00",
+      "start_s": 452600.33341749,
+      "end_s": 453161.08478737,
+      "input_tokens": 1000000,
+      "output_tokens": 1024,
+      "finish": {
+        "type": "length",
+        "length": 1024,
+        "ignored_stop": null
+      },
+      "valid": true,
+      "ttft_s": 279.94979914999567,
+      "tpot_ms": 274.48832192568597,
+      "correct": true,
+      "preview": "10267560\n\n**Field Manual for Water Quality Monitoring in Rivers**\n\n**Section 1: Introduction and Purpose**\nThis manual provides a standardized protocol for monitoring water quality in riverine environments. The primary purpose is to ensure "
+    },
+    {
+      "index": 12,
+      "seed": 241712,
+      "needle": "83772516",
+      "position": 929908,
+      "body_sha256": "c56ba7a20b0206943c4dbeb545a227469c4b713aac292ee39e34c8e78b61ca85",
+      "utc": "2026-12-24T15:21:53.825306+00:00",
+      "start_s": 452600.33352761,
+      "end_s": 453161.08754783,
+      "input_tokens": 1000000,
+      "output_tokens": 1024,
+      "finish": {
+        "type": "length",
+        "length": 1024,
+        "ignored_stop": null
+      },
+      "valid": true,
+      "ttft_s": 302.46585785999196,
+      "tpot_ms": 252.4810796578525,
+      "correct": true,
+      "preview": "83772516\n\n**Field Manual for Water Quality Monitoring in Rivers**\n\n**1. Introduction and Purpose**\nThis manual provides a standardized protocol for monitoring water quality in riverine environments. The primary purpose is to ensure consiste"
+    },
+    {
+      "index": 13,
+      "seed": 241713,
+      "needle": "70556822",
+      "position": 289984,
+      "body_sha256": "5861068e59d183991e24987f7aa1d869d4f7a3e1562df8e61bcbdc14eddd9145",
+      "utc": "2026-12-24T15:21:53.828342+00:00",
+      "start_s": 452600.33656661,
+      "end_s": 453161.19449788,
+      "input_tokens": 1000000,
+      "output_tokens": 1024,
+      "finish": {
+        "type": "length",
+        "length": 1024,
+        "ignored_stop": null
+      },
+      "valid": true,
+      "ttft_s": 325.3838729999843,
+      "tpot_ms": 230.17990477028087,
+      "correct": true,
+      "preview": "70556822\n\n**Field Manual for Water Quality Monitoring in Rivers**\n\n**1. Introduction and Purpose**\nThis manual provides a standardized protocol for monitoring water quality in riverine environments. The primary purpose is to ensure consiste"
+    },
+    {
+      "index": 14,
+      "seed": 241714,
+      "needle": "19307516",
+      "position": 759929,
+      "body_sha256": "f0e4b90a87dc111aeaa9b0228cd4454bb58833d64823e9eebf5c34bb23320491",
+      "utc": "2026-12-24T15:21:53.828509+00:00",
+      "start_s": 452600.3367318,
+      "end_s": 453161.19724535,
+      "input_tokens": 1000000,
+      "output_tokens": 1024,
+      "finish": {
+        "type": "length",
+        "length": 1024,
+        "ignored_stop": null
+      },
+      "valid": true,
+      "ttft_s": 347.9916545400047,
+      "tpot_ms": 208.08293567935118,
+      "correct": true,
+      "preview": "19307516\n\n**Field Manual for Water Quality Monitoring in Rivers**\n\n**1. Introduction and Scope**\nThis manual provides a standardized protocol for monitoring water quality in riverine environments. It is designed for field teams to ensure co"
+    },
+    {
+      "index": 15,
+      "seed": 241715,
+      "needle": "66224689",
+      "position": 479962,
+      "body_sha256": "493c8f867b75766d6947ab3015c09733b8d34412ac983782650f82154d3b9222",
+      "utc": "2026-12-24T15:21:53.828642+00:00",
+      "start_s": 452600.3368647,
+      "end_s": 453161.09034248,
+      "input_tokens": 1000000,
+      "output_tokens": 1024,
+      "finish": {
+        "type": "length",
+        "length": 1024,
+        "ignored_stop": null
+      },
+      "valid": true,
+      "ttft_s": 370.9644097699784,
+      "tpot_ms": 185.52204340178326,
+      "correct": true,
+      "preview": "66224689\n\n**Field Manual for Water Quality Monitoring in Rivers**\n\n**1. Introduction and Scope**\nThis manual provides a comprehensive, standardized protocol for monitoring water quality in riverine environments. It is designed for field tea"
+    },
+    {
+      "index": 16,
+      "seed": 241716,
+      "needle": "70233281",
+      "position": 50013,
+      "body_sha256": "d2cc2c2ef3fec3b6811fc6d912614766e6fd2762b3fe87402244ef4005c60252",
+      "utc": "2026-12-24T15:21:53.828759+00:00",
+      "start_s": 452600.33698078,
+      "end_s": 453161.09311681,
+      "input_tokens": 1000000,
+      "output_tokens": 1024,
+      "finish": {
+        "type": "length",
+        "length": 1024,
+        "ignored_stop": null
+      },
+      "valid": true,
+      "ttft_s": 393.57791319000535,
+      "tpot_ms": 163.4195560606161,
+      "correct": true,
+      "preview": "70233281\n\n**Field Manual for Water Quality Monitoring in Rivers**\n\n**Section 1: Introduction and Purpose**\nThis manual provides a standardized protocol for monitoring water quality in riverine environments. The primary purpose is to collect"
+    },
+    {
+      "index": 17,
+      "seed": 241717,
+      "needle": "33311453",
+      "position": 929908,
+      "body_sha256": "f10e525781fc102f934c4bd86646e3ebd948a0a13ba007b83534fd92865299de",
+      "utc": "2026-12-24T15:21:53.828867+00:00",
+      "start_s": 452600.33708903,
+      "end_s": 453161.19995905,
+      "input_tokens": 1000000,
+      "output_tokens": 1024,
+      "finish": {
+        "type": "length",
+        "length": 1024,
+        "ignored_stop": null
+      },
+      "valid": true,
+      "ttft_s": 416.3934754699585,
+      "tpot_ms": 141.2212888172278,
+      "correct": true,
+      "preview": "33311453\n\n**Field Manual for Water Quality Monitoring in Rivers**\n\n**1. Introduction and Scope**\nThis manual provides a comprehensive, standardized protocol for monitoring water quality in riverine environments. It is designed for field tea"
+    },
+    {
+      "index": 18,
+      "seed": 241718,
+      "needle": "13842563",
+      "position": 289984,
+      "body_sha256": "b08f37631e644bf5bd1599170ff5c8e1610dc07787ebb439578409e0a5f8253b",
+      "utc": "2026-12-24T15:21:53.828970+00:00",
+      "start_s": 452600.33719863,
+      "end_s": 453161.20267765,
+      "input_tokens": 1000000,
+      "output_tokens": 1024,
+      "finish": {
+        "type": "length",
+        "length": 1024,
+        "ignored_stop": null
+      },
+      "valid": true,
+      "ttft_s": 438.90298643003916,
+      "tpot_ms": 119.22037603126708,
+      "correct": true,
+      "preview": "13842563\n\n**Field Manual for Water Quality Monitoring in Rivers**\n\n**Section 1: Introduction and Purpose**\nThis manual provides a standardized protocol for monitoring water quality in riverine environments. The primary purpose is to ensure "
+    },
+    {
+      "index": 19,
+      "seed": 241719,
+      "needle": "47589351",
+      "position": 759929,
+      "body_sha256": "c9f767158448ea903c55fa1b9319ef61348d094081fa78c96a204cb3a8f2d92a",
+      "utc": "2026-12-24T15:21:53.829089+00:00",
+      "start_s": 452600.33731177,
+      "end_s": 453161.09581745,
+      "input_tokens": 1000000,
+      "output_tokens": 1024,
+      "finish": {
+        "type": "length",
+        "length": 1024,
+        "ignored_stop": null
+      },
+      "valid": true,
+      "ttft_s": 461.82005142001435,
+      "tpot_ms": 96.7140134799163,
+      "correct": true,
+      "preview": "47589351\n\n**Field Manual for Water Quality Monitoring in Rivers**\n\n**1. Introduction and Scope**\nThis manual provides a comprehensive, standardized protocol for monitoring water quality in riverine environments. It is designed for field tea"
+    },
+    {
+      "index": 20,
+      "seed": 241720,
+      "needle": "41538726",
+      "position": 479962,
+      "body_sha256": "f498e300adf4eebc7ccc9b7b704ef2697fb1ad5c31bda67627962e433f91616a",
+      "utc": "2026-12-24T15:21:53.829189+00:00",
+      "start_s": 452600.33741012,
+      "end_s": 453161.09860324,
+      "input_tokens": 1000000,
+      "output_tokens": 1024,
+      "finish": {
+        "type": "length",
+        "length": 1024,
+        "ignored_stop": null
+      },
+      "valid": true,
+      "ttft_s": 484.3498928300105,
+      "tpot_ms": 74.69329801562196,
+      "correct": true,
+      "preview": "41538726\n\n**Field Manual for Water Quality Monitoring in Rivers**\n\n**Section 1: Introduction and Scope**\nThis manual provides a comprehensive, standardized protocol for monitoring water quality in riverine environments. It is designed for f"
+    },
+    {
+      "index": 21,
+      "seed": 241721,
+      "needle": "73159547",
+      "position": 50013,
+      "body_sha256": "0ba3e6ad4dcb8d8b3d42f7406a63661417ae2118625af81a2d26dcd9a84597be",
+      "utc": "2026-12-24T15:21:53.829293+00:00",
+      "start_s": 452600.33751462,
+      "end_s": 453161.20553024,
+      "input_tokens": 1000000,
+      "output_tokens": 1024,
+      "finish": {
+        "type": "length",
+        "length": 1024,
+        "ignored_stop": null
+      },
+      "valid": true,
+      "ttft_s": 507.1092740300228,
+      "tpot_ms": 52.55007435972115,
+      "correct": true,
+      "preview": "73159547\n\n**Field Manual for Water Quality Monitoring in Rivers**\n\n**1. Introduction and Scope**\nThis manual provides a comprehensive, standardized protocol for monitoring water quality in riverine environments. It is designed for field tea"
+    }
+  ]
+}

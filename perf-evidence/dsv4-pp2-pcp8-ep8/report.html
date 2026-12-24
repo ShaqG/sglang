@@ -1,0 +1,32 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SGLang DeepSeek-V4-Flash 冷请求性能报告</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;max-width:1100px;margin:32px auto;padding:0 20px;color:#172033;background:#f7f9fc}h1,h2{color:#102a43}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:20px 0}.card{background:#fff;border:1px solid #d9e2ec;border-radius:12px;padding:16px}.big{font-size:28px;font-weight:750;color:#0b7285}.label{font-size:13px;color:#52667a}table{border-collapse:collapse;width:100%;background:#fff;margin:12px 0 24px}th,td{border:1px solid #d9e2ec;padding:9px 10px;text-align:right}th{background:#eaf1f8}code{background:#eef2f7;padding:2px 5px;border-radius:4px}.note{background:#fff8e1;border-left:4px solid #f0b429;padding:12px 14px;border-radius:6px}</style></head><body>
+<h1>SGLang DeepSeek-V4-Flash 双机冷请求性能报告</h1>
+<p>仅包含 SGLang 数据。此前的 56,445 tok/s 结果因前缀缓存命中而撤回，本报告使用关闭前缀缓存后的 22 并发冷请求结果。</p>
+<div class="cards">
+<div class="card"><div class="label">输入吞吐</div><div class="big">39,224.36 tok/s</div></div>
+<div class="card"><div class="label">输入 QPS</div><div class="big">0.039224 req/s</div></div>
+<div class="card"><div class="label">输出吞吐</div><div class="big">40.17 tok/s</div></div>
+<div class="card"><div class="label">有效且检索正确</div><div class="big">22/22</div></div>
+</div>
+<h2>测试配置</h2><ul>
+<li><b>模型：</b><code>/mnt/weight/HF-DeepSeek-V4-Flash/DeepSeek-V4-Flash-BF16-W8A8-MXFP8</code></li>
+<li><b>机器：</b>177.71.21.7、177.71.21.8，每机 8 张 Ascend 950DT NPU</li>
+<li><b>拓扑：</b>TP8 + PP2 + EP8 + PCP8；prefill CP 开启，策略 zigzag</li>
+<li><b>Chunk：</b>总 chunked prefill 32768，每卡 32768 / 8 = 4096</li>
+<li><b>负载：</b>每个请求 1,000,000 input tokens / 1,024 output tokens，context length 1,048,576</li>
+<li><b>框架：</b>SGLang 官方镜像 <code>lmsysorg/sglang:cann9.3.0.P250-950-test1</code>，版本 <code>1.0.2.dev463+geaf39e079</code></li>
+<li><b>稳定配置：</b><code>mem-fraction-static=0.80</code>，<code>--disable-radix-cache</code>，decode graph full，max batch 32，MoE prefill allgather + decode low_latency</li>
+<li><b>SLA：</b>无 TTFT/TPOT 过滤，按用户要求以吞吐最大化为目标</li>
+</ul>
+<h2>最终实测</h2>
+<table><thead><tr><th>并发</th><th>请求数</th><th>总耗时 s</th><th>输入 tok/s</th><th>输入 QPS</th><th>输出 tok/s</th><th>正确</th><th>TTFT 中位 s</th><th>TPOT 中位 ms</th></tr></thead><tbody><tr><td>22</td><td>22</td><td>560.88</td><td>39,224.36</td><td>0.039224</td><td>40.17</td><td>22/22</td><td>268.50</td><td>285.73</td></tr></tbody></table>
+<p>所有 22 个请求日志均为 <code>#cached-token: 0</code>，没有前缀缓存复用；每个请求埋入唯一 8 位检索码，22/22 均准确返回。</p>
+<h2>调优边界与排除项</h2><ul>
+<li>并发 23/24、提高静态内存比例到 0.82/0.86：触发 HCCL OOM，结果无效，不采用。</li>
+<li><code>--enable-mixed-chunk</code>：触发 NPU OOM，结果无效，不采用。</li>
+<li><code>max-prefill-tokens=65536</code>：触发 AICPU 507018 异常，结果无效，不采用。</li>
+<li><code>alltoallv</code> prefill：22/22 正确但冷吞吐 38,387 tok/s，低于 39,224 tok/s，不采用。</li>
+<li>decode graph max batch 64：冷吞吐 35,380 tok/s，低于 32 桶，不采用。</li>
+</ul>
+<p class="note">最终可信最高值为并发 22 的 39,224.36 tok/s。此前并发 19 的 56,445.52 tok/s 因前 8 个请求各复用约 1M cached token，仅保留为带前缀缓存的数据，不作为冷请求吞吐结论。</p>
+</body></html>

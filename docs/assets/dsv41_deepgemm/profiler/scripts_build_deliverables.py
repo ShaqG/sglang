@@ -45,12 +45,47 @@ def metadata_events(pid, name, sort_index, lanes=((1, "timeline"),)):
         ])
     return out
 
-def add_events(out, pid, events, source, t0, tid=1, suffix=""):
-    for x in events:
+def add_events(out, pid, events, source, t0, tid=None, suffix=""):
+    """Add kernel events without overlapping X slices on the same track.
+
+    Device timelines occasionally overlap by a fraction of a microsecond. Perfetto
+    reports that as SLICE_SPILL_OVERLAPPING_COMPLETE_EVENT when both events share
+    one thread track, so assign concurrent slices to separate child lanes.
+    """
+    if tid is not None:
+        for x in events:
+            out.append({
+                "name": x["name"] + suffix,
+                "pid": pid,
+                "tid": tid,
+                "ph": "X",
+                "ts": round(float(x["ts"]) - t0, 3),
+                "dur": round(float(x["dur"]), 3),
+                "args": {"source_trace": source},
+            })
+        return
+    lane_ends = []
+    assignments = []
+    for x in sorted(events, key=lambda item: float(item["ts"])):
+        start = float(x["ts"])
+        end = start + float(x["dur"])
+        lane = next((i for i, lane_end in enumerate(lane_ends) if start >= lane_end - 1e-6), None)
+        if lane is None:
+            lane = len(lane_ends)
+            lane_ends.append(end)
+        else:
+            lane_ends[lane] = max(lane_ends[lane], end)
+        assignments.append((lane, x))
+    lane_count = max(len(lane_ends), 1)
+    if lane_count > 1:
+        for lane in range(lane_count):
+            out.append({"name": "thread_name", "pid": pid, "tid": lane + 1, "ph": "M", "args": {"name": "device kernels" if lane == 0 else f"device kernels (concurrent lane {lane + 1})"}})
+            out.append({"name": "thread_sort_index", "pid": pid, "tid": lane + 1, "ph": "M", "args": {"sort_index": lane + 1}})
+    for lane, x in assignments:
         out.append({
             "name": x["name"] + suffix,
             "pid": pid,
-            "tid": tid,
+            "tid": lane + 1,
             "ph": "X",
             "ts": round(float(x["ts"]) - t0, 3),
             "dur": round(float(x["dur"]), 3),
@@ -311,6 +346,7 @@ with open(OUT / "metrics.csv", "w", newline="", encoding="utf-8") as f:
         for metric_name in ("span_ms", "deepgemm_calls", "deepgemm_ms", "busy_ms"):
             w.writerow([f"full_model_{section}", "median", metric_name] + [full[section][lbl]["median"][metric_name] for lbl in flabels])
 print(json.dumps(metrics, indent=2))
+
 
 
 

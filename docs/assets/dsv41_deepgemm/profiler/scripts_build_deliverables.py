@@ -1,4 +1,5 @@
 from pathlib import Path
+from decimal import Decimal
 import gzip, json, csv, statistics, shutil, re
 
 ROOT = Path(r"C:\Users\admin\Documents\ChatGPT\DeepInfer\outputs\dgprof_216")
@@ -32,6 +33,8 @@ def is_compute_kernel(x):
         return False
     return float(x.get("dur", 0)) > 0 and (task_type in {"AI_VECTOR_CORE", "MIX_AIV", "MIX_AIC", "AI_CORE", "COMMUNICATION", "SDMA_SQE", "AI_CPU"} or "aclnn" in n or "deep_gemm" in n.lower() or n in {"DynamicMxQuant", "RmsNorm", "AivKernel", "MoeDistributeDispatchV3", "MoeDistributeCombineV3", "InplacePartialRotaryMul", "SglSwigluGroupQuant", "mixed_quant_sparse_flash_mla", "cannbot_dsl_kernel_MqsmlaKernel___call___0_9ef7c7fc", "QuantSparseLightningIndexer", "KvCompressEpilogV2", "SglMhcPreSinkhornV2"})
 
+Q = Decimal("0.001")
+
 def metadata_events(pid, name, sort_index, lanes=((1, "timeline"),)):
     out = [
         {"name": "process_name", "pid": pid, "tid": 0, "ph": "M", "args": {"name": name}},
@@ -45,50 +48,75 @@ def metadata_events(pid, name, sort_index, lanes=((1, "timeline"),)):
         ])
     return out
 
-def add_events(out, pid, events, source, t0, tid=None, suffix=""):
-    """Add kernel events without overlapping X slices on the same track.
+def _relative_interval(x, t0):
+    start = (Decimal(str(x["ts"])) - Decimal(str(t0))).quantize(Q)
+    dur = Decimal(str(x.get("dur", 0))).quantize(Q)
+    if dur <= 0:
+        dur = Q
+    return start, dur
 
-    Device timelines occasionally overlap by a fraction of a microsecond. Perfetto
-    reports that as SLICE_SPILL_OVERLAPPING_COMPLETE_EVENT when both events share
-    one thread track, so assign concurrent slices to separate child lanes.
+def add_events(out, pid, events, source, t0, tid=None, suffix=""):
+    """Emit kernel slices without overlapping X events on one Perfetto track.
+
+    The raw trace timestamps are absolute microsecond values around 1.8e15.
+    Converting them through float loses sub-microsecond precision and can make
+    two non-overlapping kernels appear to overlap after rounding. Use Decimal
+    for relative timestamps, then pack concurrent intervals into separate child
+    lanes so Perfetto has no SLICE_SPILL_OVERLAPPING_COMPLETE_EVENT diagnostics.
     """
+    converted = []
+    for x in sorted(events, key=lambda item: Decimal(str(item["ts"]))):
+        start, dur = _relative_interval(x, t0)
+        converted.append((start, dur, x))
+
     if tid is not None:
-        for x in events:
+        for start, dur, x in converted:
             out.append({
                 "name": x["name"] + suffix,
                 "pid": pid,
                 "tid": tid,
                 "ph": "X",
-                "ts": round(float(x["ts"]) - t0, 3),
-                "dur": round(float(x["dur"]), 3),
+                "ts": float(start),
+                "dur": float(dur),
                 "args": {"source_trace": source},
             })
         return
+
     lane_ends = []
     assignments = []
-    for x in sorted(events, key=lambda item: float(item["ts"])):
-        start = float(x["ts"])
-        end = start + float(x["dur"])
-        lane = next((i for i, lane_end in enumerate(lane_ends) if start >= lane_end - 1e-6), None)
+    for start, dur, x in converted:
+        end = start + dur
+        lane = next((i for i, lane_end in enumerate(lane_ends) if start >= lane_end), None)
         if lane is None:
             lane = len(lane_ends)
             lane_ends.append(end)
         else:
             lane_ends[lane] = max(lane_ends[lane], end)
-        assignments.append((lane, x))
-    lane_count = max(len(lane_ends), 1)
-    if lane_count > 1:
-        for lane in range(lane_count):
-            out.append({"name": "thread_name", "pid": pid, "tid": lane + 1, "ph": "M", "args": {"name": "device kernels" if lane == 0 else f"device kernels (concurrent lane {lane + 1})"}})
-            out.append({"name": "thread_sort_index", "pid": pid, "tid": lane + 1, "ph": "M", "args": {"sort_index": lane + 1}})
-    for lane, x in assignments:
+        assignments.append((lane, start, dur, x))
+
+    for lane in range(max(len(lane_ends), 1)):
+        out.append({
+            "name": "thread_name",
+            "pid": pid,
+            "tid": lane + 1,
+            "ph": "M",
+            "args": {"name": "device kernels" if lane == 0 else f"device kernels (concurrent lane {lane + 1})"},
+        })
+        out.append({
+            "name": "thread_sort_index",
+            "pid": pid,
+            "tid": lane + 1,
+            "ph": "M",
+            "args": {"sort_index": lane + 1},
+        })
+    for lane, start, dur, x in assignments:
         out.append({
             "name": x["name"] + suffix,
             "pid": pid,
             "tid": lane + 1,
             "ph": "X",
-            "ts": round(float(x["ts"]) - t0, 3),
-            "dur": round(float(x["dur"]), 3),
+            "ts": float(start),
+            "dur": float(dur),
             "args": {"source_trace": source},
         })
 
@@ -167,8 +195,8 @@ def build_operator_graph():
         fixed = choose_median_call(fixed_calls)
         pids = {"cann": 51001, "fixed": 51002, "cann_span": 51003, "fixed_span": 51004}
         out = []
-        out += metadata_events(pids["cann"], f"[CANN] {cfg['title']} | {len(cann['events'])} kernels, {cann['busy']:.2f} us", 10)
-        out += metadata_events(pids["fixed"], f"[DeepGEMM] {cfg['title']} | {len(fixed['events'])} kernel{'s' if len(fixed['events']) != 1 else ''}, {fixed['busy']:.2f} us", 20)
+        out += metadata_events(pids["cann"], f"[CANN] {cfg['title']} | {len(cann['events'])} kernels, {cann['busy']:.2f} us", 10, lanes=())
+        out += metadata_events(pids["fixed"], f"[DeepGEMM] {cfg['title']} | {len(fixed['events'])} kernel{'s' if len(fixed['events']) != 1 else ''}, {fixed['busy']:.2f} us", 20, lanes=())
         out += metadata_events(pids["cann_span"], f"[CANN] span {cann['span']:.2f} us", 30)
         out += metadata_events(pids["fixed_span"], f"[DeepGEMM] span {fixed['span']:.2f} us", 40)
         add_events(out, pids["cann"], cann["events"], "CANN", cann["ts0"])
@@ -270,12 +298,12 @@ def build_full_model():
     for idx, (key, label) in enumerate([("off", "CANN OFF"), ("on", "b970 ON"), ("fixed", "cbed02f111 default")]):
         b = prefill[label]["best"]
         dg_n = b["deepgemm_calls"]
-        out += metadata_events(pids[key], f"[{label}] prefill chunk {b['kernels']}k/{b['span_ms']:.2f}ms | DeepGEMM {dg_n}", 10 + idx * 10)
+        out += metadata_events(pids[key], f"[{label}] prefill chunk {b['kernels']}k/{b['span_ms']:.2f}ms | DeepGEMM {dg_n}", 10 + idx * 10, lanes=())
         add_events(out, pids[key], b["events"], tag if False else label, b["a"])
         # DeepGEMM-only track
         if key in ("on", "fixed"):
             dg = [x for x in b["events"] if "deep_gemm" in str(x["name"]).lower()]
-            out += metadata_events(pids[key + "_dg"], f"[{label}] DeepGEMM calls {len(dg)}", 10 + idx * 10 + 5)
+            out += metadata_events(pids[key + "_dg"], f"[{label}] DeepGEMM calls {len(dg)}", 10 + idx * 10 + 5, lanes=())
             add_events(out, pids[key + "_dg"], dg, label, b["a"])
     # Span bars
     for pid, label in [(pids["off_span"], "CANN OFF"), (pids["on_span"], "b970 ON"), (pids["fixed_span"], "cbed02f111 default")]:
@@ -290,11 +318,11 @@ def build_full_model():
     for idx, (key, label) in enumerate([("off", "CANN OFF"), ("on", "b970 ON"), ("fixed", "cbed02f111 default")]):
         b = decode[label]["best"]
         dg_n = b["deepgemm_calls"]
-        out += metadata_events(pids[key], f"[{label}] decode verify cycle {b['kernels']}k/{b['span_ms']:.2f}ms | DeepGEMM {dg_n}", 10 + idx * 10)
+        out += metadata_events(pids[key], f"[{label}] decode verify cycle {b['kernels']}k/{b['span_ms']:.2f}ms | DeepGEMM {dg_n}", 10 + idx * 10, lanes=())
         add_events(out, pids[key], b["events"], label, b["a"])
         if key in ("on", "fixed"):
             dg = [x for x in b["events"] if "deep_gemm" in str(x["name"]).lower()]
-            out += metadata_events(pids[key + "_dg"], f"[{label}] DeepGEMM calls {len(dg)}", 10 + idx * 10 + 5)
+            out += metadata_events(pids[key + "_dg"], f"[{label}] DeepGEMM calls {len(dg)}", 10 + idx * 10 + 5, lanes=())
             add_events(out, pids[key + "_dg"], dg, label, b["a"])
     for pid, label in [(pids["off_span"], "CANN OFF"), (pids["on_span"], "b970 ON"), (pids["fixed_span"], "cbed02f111 default")]:
         b = decode[label]["best"]

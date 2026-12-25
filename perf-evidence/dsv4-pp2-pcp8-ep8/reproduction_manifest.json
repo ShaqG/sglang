@@ -1,0 +1,16 @@
+{
+  "tested_image_digest": "sha256:8fcca7c0a4e222c2e8ae531eaac139d8d4293254110c7e97bc56ce83a08d5158",
+  "local_image_id": "sha256:b7ffbe8aa598fb5f4d14e4e46908d0c2bb2a72a3ef46d3abbdfc5eae9c5f311e",
+  "image_tag": "lmsysorg/sglang:cann9.3.0.P250-950-test1",
+  "sglang_version": "1.0.2.dev463+geaf39e079",
+  "embedded_sglang_commit": "eaf39e07984afcac70706ab8f0f9c7efd1d1fa77",
+  "checked_main_commit": "a894e0f7d2f3b5cf307525fd511fea9154d53a63",
+  "main_ahead_commits": 383,
+  "patches": [
+    "patches/patch-quantloader.py",
+    "patches/patch-modelslim.py",
+    "patches/patch-cxx20.py",
+    "patches/patch-serial-load.py"
+  ],
+  "note": "Exact reproduction is bound to the pinned image digest and patch set. A main-based build must be revalidated."
+}

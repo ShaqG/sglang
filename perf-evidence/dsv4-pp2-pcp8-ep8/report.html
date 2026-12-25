@@ -3,9 +3,9 @@
 <h1>SGLang DeepSeek-V4-Flash 双机冷请求性能报告</h1>
 <p>仅包含 SGLang 数据。此前的 56,445 tok/s 结果因前缀缓存命中而撤回，本报告使用关闭前缀缓存后的 22 并发冷请求结果。</p>
 <div class="cards">
-<div class="card"><div class="label">输入吞吐</div><div class="big">39,224.36 tok/s</div></div>
-<div class="card"><div class="label">输入 QPS</div><div class="big">0.039224 req/s</div></div>
-<div class="card"><div class="label">输出吞吐</div><div class="big">40.17 tok/s</div></div>
+<div class="card"><div class="label">输入吞吐</div><div class="big">39,664.33 tok/s</div></div>
+<div class="card"><div class="label">输入 QPS</div><div class="big">0.039664 req/s</div></div>
+<div class="card"><div class="label">输出吞吐</div><div class="big">40.62 tok/s</div></div>
 <div class="card"><div class="label">有效且检索正确</div><div class="big">22/22</div></div>
 </div>
 <h2>测试配置</h2><ul>
@@ -15,18 +15,18 @@
 <li><b>Chunk：</b>总 chunked prefill 32768，每卡 32768 / 8 = 4096</li>
 <li><b>负载：</b>每个请求 1,000,000 input tokens / 1,024 output tokens，context length 1,048,576</li>
 <li><b>框架：</b>SGLang 官方镜像 <code>lmsysorg/sglang:cann9.3.0.P250-950-test1</code>，版本 <code>1.0.2.dev463+geaf39e079</code></li>
-<li><b>稳定配置：</b><code>mem-fraction-static=0.80</code>，<code>--disable-radix-cache</code>，decode graph full，max batch 32，MoE prefill allgather + decode low_latency</li>
+<li><b>稳定配置：</b><code>SGLANG_PP_COMM_OVERLAP=1</code>，<code>mem-fraction-static=0.80</code>，<code>--disable-radix-cache</code>，decode graph full，max batch 32，MoE prefill allgather + decode low_latency</li>
 <li><b>SLA：</b>无 TTFT/TPOT 过滤，按用户要求以吞吐最大化为目标</li>
 </ul>
 <h2>最终实测</h2>
-<table><thead><tr><th>并发</th><th>请求数</th><th>总耗时 s</th><th>输入 tok/s</th><th>输入 QPS</th><th>输出 tok/s</th><th>正确</th><th>TTFT 中位 s</th><th>TPOT 中位 ms</th></tr></thead><tbody><tr><td>22</td><td>22</td><td>560.88</td><td>39,224.36</td><td>0.039224</td><td>40.17</td><td>22/22</td><td>268.50</td><td>285.73</td></tr></tbody></table>
+<table><thead><tr><th>并发</th><th>请求数</th><th>总耗时 s</th><th>输入 tok/s</th><th>输入 QPS</th><th>输出 tok/s</th><th>正确</th><th>TTFT 中位 s</th><th>TPOT 中位 ms</th></tr></thead><tbody><tr><td>22</td><td>22</td><td>554.65</td><td>39,664.33</td><td>0.039664</td><td>40.62</td><td>22/22</td><td>268.50</td><td>285.73</td></tr></tbody></table>
 <p>所有 22 个请求日志均为 <code>#cached-token: 0</code>，没有前缀缓存复用；每个请求埋入唯一 8 位检索码，22/22 均准确返回。</p>
-<h2>调优边界与排除项</h2><ul>
+<h2>2026-12-25 追加调优</h2><ul><li><code>SGLANG_PP_COMM_OVERLAP=1</code> 将 22 并发冷请求吞吐从 39,224.36 提升到 39,664.33 tok/s，22/22 正确，因此保留。</li><li><code>sparse prefill</code>、<code>interleave CP</code>、<code>prefill-decode-interval</code>、<code>two-batch-overlap</code>、<code>single-batch-overlap</code>、低并发 <code>mixed-chunk</code>、fused hash topk、decode graph 22 桶及显存余量释放方案均无收益或失败。</li></ul><h2>调优边界与排除项</h2><ul>
 <li>并发 23/24、提高静态内存比例到 0.82/0.86：触发 HCCL OOM，结果无效，不采用。</li>
 <li><code>--enable-mixed-chunk</code>：触发 NPU OOM，结果无效，不采用。</li>
 <li><code>max-prefill-tokens=65536</code>：触发 AICPU 507018 异常，结果无效，不采用。</li>
-<li><code>alltoallv</code> prefill：22/22 正确但冷吞吐 38,387 tok/s，低于 39,224 tok/s，不采用。</li>
+<li><code>alltoallv</code> prefill：22/22 正确但冷吞吐 38,387 tok/s，低于 39,664 tok/s，不采用。</li>
 <li>decode graph max batch 64：冷吞吐 35,380 tok/s，低于 32 桶，不采用。</li>
 </ul>
-<p class="note">最终可信最高值为并发 22 的 39,224.36 tok/s。此前并发 19 的 56,445.52 tok/s 因前 8 个请求各复用约 1M cached token，仅保留为带前缀缓存的数据，不作为冷请求吞吐结论。</p>
+<p class="note">最终可信最高值为并发 22 的 39,664.33 tok/s。此前并发 19 的 56,445.52 tok/s 因前 8 个请求各复用约 1M cached token，仅保留为带前缀缓存的数据，不作为冷请求吞吐结论。</p>
 </body></html>

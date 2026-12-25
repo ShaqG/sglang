@@ -15,3 +15,10 @@ sgl_mem86_c24,"mem 0.86, radix enabled",24,539373.74,0.53937374,552.32,0/24,INVA
 sgl_mem82_c23,"mem 0.82, radix disabled",23,526843.54,0.52684354,539.49,0/23,INVALID: HCCL OOM/crash
 sgl_mixed_c22,"enable-mixed-chunk, mem 0.80",22,581988.35,0.58198835,595.96,0/22,INVALID: NPU OOM/crash
 sgl_prefill65b_c22,"max-prefill-tokens 65536, mem 0.80",22,2411934.23,2.41193423,2469.82,0/22,INVALID: AICPU error 507018
+sgl_ppoverlap_c8,"PP comm overlap, radix disabled, graph 32, mem 0.80",8,35575.49,0.03557549,36.43,8/8,cold 8-concurrency screen
+sgl_ppoverlap_c22,"PP comm overlap, radix disabled, graph 32, mem 0.80",22,39664.33,0.03966433,40.62,22/22,FINAL BEST COLD RESULT; cached-token=0 for all 22
+sgl_sparse_c8,"sparse prefill + PP overlap, 8 concurrency",8,35426.48,0.03542648,36.28,8/8,slower than PP overlap 8-concurrency screen
+sgl_interleave_c8,"interleave CP + PP overlap, 8 concurrency",8,34772.71,0.03477271,35.61,8/8,slower than zigzag CP
+sgl_mixed8_c8,"mixed-chunk + PP overlap, 8 concurrency",8,212546.67,0.21254667,217.65,0/8,INVALID: server crash/truncated responses
+sgl_headroom_c23,"mem 0.82, graph 24, dispatch 32, HCCL buffer 1600, PP overlap",23,503000.81,0.50300081,515.07,0/23,INVALID: HCCL/Gloo crash
+sgl_graph22_c22,"PP overlap, decode graph max_bs 22",22,473471.31,0.47347131,484.83,0/22,INVALID: HCCL OOM

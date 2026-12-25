@@ -1,133 +1,133 @@
 ﻿index,seed,needle,position,body_sha256,input_tokens,output_tokens,ttft_s,tpot_ms,valid,correct,finish_type,preview
-0,241700,38666622,479962,69c5dbd4f175fe63bd8ab99a0bf8b7ca5c8e618c5f36e311b832e546301663a7,1000000,1024,30.156939660024364,518.6527468328285,True,True,length,"38666622
+0,242400,87111723,479962,96f2dec9bf3521611e07162f3ea963070b70c64bb1d39784d94d33821b2ba136,1000000,1024,24.449042630032636,518.1559578885204,True,True,length,"87111723
 
 **Field Manual for Water Quality Monitoring in Rivers**
 
-**Section 1: Introduction to River Water Quality Monitoring**
-River water quality monitoring is a systematic process of collecting and analyzing water samples to assess the "
-1,241701,20837583,50013,af63be2a54149838b7b22f0bb83025ef4ae008742ad76a18070a6bcc6d83b1d4,1000000,1024,53.03772172000026,496.39093275657626,True,True,length,"20837583
+**Section 1: Introduction and Scope**
+This manual provides a comprehensive guide for field teams conducting water quality monitoring in riverine environments. It covers stan"
+1,242401,25106048,50013,697f3d9305013cfb6aa22ec09ee71f91788fd6c8635b9a05a0ee7b5727b0fb78,1000000,1024,47.31576522998512,495.9044213587567,True,True,length,"25106048
 
 **Field Manual for Water Quality Monitoring in Rivers**
 
 **1. Introduction and Purpose**
-This manual provides a standardized protocol for monitoring water quality in riverine environments. The purpose is to ensure consistent, reli"
-2,241702,61457969,929908,b75debd0d8d6dfc5ea952eded5bcceae9cc621704c8112e42e1aafade2254331,1000000,1024,75.44792539003538,474.4877033333343,True,True,length,"61457969
+This manual provides a standardized protocol for monitoring water quality in riverine environments. The primary purpose is to ensure consiste"
+2,242402,12851771,929908,f92561eb6e7f4120c73b1cf63fe6dd2d66d55c329402cbe13864c59a8ab1ab86,1000000,1024,69.72293175000232,474.0040607135679,True,True,length,"12851771
 
 **Field Manual for Water Quality Monitoring in Rivers**
 
-**Section 1: Introduction and Scope**
-This manual provides a comprehensive, standardized protocol for monitoring water quality in riverine environments. It is designed for f"
-3,241703,94713492,289984,575996a0b2ca7a793500c7b02da15608d03c2ec1118e404b53997407eba2eb58,1000000,1024,120.79870853002649,430.0542780742566,True,True,length,"94713492
+**1. Introduction and Purpose**
+This manual provides a standardized protocol for monitoring water quality in riverine environments. The primary purpose is to ensure consiste"
+3,242403,41836791,289984,d683fd4eb5248a9fa6988e06e7172758ad9226530a2889abe796109fb1b1b120,1000000,1024,92.5130170599441,451.6253663147986,True,True,length,"41836791
 
 **Field Manual for Water Quality Monitoring in Rivers**
 
-**Section 1: Introduction and Scope**
-This manual provides a comprehensive, standardized protocol for monitoring water quality in riverine environments. It is designed for f"
-4,241704,42331349,759929,6c1d523a45e4902bf72d279b0f33a90f2ebab036fc6f528b45aef508fedb2af7,1000000,1024,98.32670494995546,452.0179439687242,True,True,length,"42331349
+**1. Introduction and Purpose**
+This manual provides a standardized protocol for monitoring water quality in riverine environments. The primary purpose is to ensure consiste"
+4,242404,43504345,759929,980719ab48002f81e0e6572770ca059e02e1b73922417ecb0820263266443f3a,1000000,1024,114.98200767999515,429.66438173022823,True,True,length,"43504345
 
 **Field Manual for Water Quality Monitoring in Rivers**
 
-**1. Introduction and Scope**
-This manual provides a comprehensive, standardized protocol for monitoring water quality in riverine environments. It is designed for field tea"
-5,241705,57544609,479962,daa2012722adb8522cf259b4aad481269400615e81f374dfc038b2d04682beb2,1000000,1024,143.65356821997557,407.8175925806971,True,True,length,"57544609
-
-**Field Manual for Water Quality Monitoring in Rivers**
-
-**1. Introduction and Scope**
-This manual provides a comprehensive, standardized protocol for monitoring water quality in riverine environments. It is designed for field tea"
-6,241706,89717243,50013,813d1f2ef00d8e4c8ead3ffe9dd1646ecf75805bde0baa6a46d03173e32299f3,1000000,1024,166.16396864998387,385.8158586705868,True,True,length,"89717243
+**1. Introduction and Purpose**
+This manual provides a standardized protocol for monitoring water quality in riverine environments. The primary purpose is to ensure the coll"
+5,242405,17450459,479962,89ee6ad84842001f646ef10f05809f39ec61914ba97f1576b9a94cb9c1a93c79,1000000,1024,137.74714257998858,407.51150383185893,True,True,length,"17450459
 
 **Field Manual for Water Quality Monitoring in Rivers**
 
 **1. Introduction and Scope**
 This manual provides a comprehensive, standardized protocol for monitoring water quality in riverine environments. It is designed for field tea"
-7,241707,86535160,929908,66609ca2adda8433a04d39a78063f49a4c1e8a8e6d51c535902b49c18de946c3,1000000,1024,189.07487538002897,363.3152211338959,True,True,length,"86535160
+6,242406,47383670,50013,a0f747dacad792968f1cf58e27ffdf4b5b0227b78a7307e1d7451845fe9bd491,1000000,1024,160.16545243997825,385.5998060019766,True,True,length,"47383670
 
 **Field Manual for Water Quality Monitoring in Rivers**
 
 **1. Introduction and Purpose**
 This manual provides a standardized protocol for monitoring water quality in riverine environments. The primary purpose is to collect consist"
-8,241708,89328276,289984,a99570afe0fdc3d6f40fd65dbad2b894eca506438139c1625de058badbd5454c,1000000,1024,211.5400437999633,341.3577651808595,True,True,length,"89328276
-
-**Field Manual for Water Quality Monitoring in Rivers**
-
-**1. Introduction and Scope**
-This manual provides a comprehensive, standardized protocol for monitoring water quality in riverine environments. It is designed for field tea"
-9,241709,58712783,759929,01efc368a582614ada7d86acf8a6f4da281e7ca45f48ff924c4ef30591765782,1000000,1024,234.47736457001884,319.04069213102184,True,True,length,"58712783
-
-**Field Manual for Water Quality Monitoring in Rivers**
-
-**1. Introduction and Scope**
-This manual provides a comprehensive, standardized protocol for monitoring water quality in riverine environments. It is designed for field tea"
-10,241710,50720701,479962,6abc273233616eb7fe972d5a91ca62c2e737862955656da5bcec56669714bce1,1000000,1024,257.0495255200076,296.9784126979461,True,True,length,"50720701
-
-**Field Manual: Water Quality Monitoring in Rivers**
-
-**1. Introduction and Purpose**
-This manual provides a standardized protocol for monitoring water quality in riverine environments. The primary purpose is to collect consistent"
-11,241711,10267560,50013,98bb8b077b5f130c6e8d08cb766b3fbed0087c20b1afa2fdb2afc9a808e9d27f,1000000,1024,279.94979914999567,274.48832192568597,True,True,length,"10267560
-
-**Field Manual for Water Quality Monitoring in Rivers**
-
-**Section 1: Introduction and Purpose**
-This manual provides a standardized protocol for monitoring water quality in riverine environments. The primary purpose is to ensure "
-12,241712,83772516,929908,c56ba7a20b0206943c4dbeb545a227469c4b713aac292ee39e34c8e78b61ca85,1000000,1024,302.46585785999196,252.4810796578525,True,True,length,"83772516
-
-**Field Manual for Water Quality Monitoring in Rivers**
-
-**1. Introduction and Purpose**
-This manual provides a standardized protocol for monitoring water quality in riverine environments. The primary purpose is to ensure consiste"
-13,241713,70556822,289984,5861068e59d183991e24987f7aa1d869d4f7a3e1562df8e61bcbdc14eddd9145,1000000,1024,325.3838729999843,230.17990477028087,True,True,length,"70556822
-
-**Field Manual for Water Quality Monitoring in Rivers**
-
-**1. Introduction and Purpose**
-This manual provides a standardized protocol for monitoring water quality in riverine environments. The primary purpose is to ensure consiste"
-14,241714,19307516,759929,f0e4b90a87dc111aeaa9b0228cd4454bb58833d64823e9eebf5c34bb23320491,1000000,1024,347.9916545400047,208.08293567935118,True,True,length,"19307516
-
-**Field Manual for Water Quality Monitoring in Rivers**
-
-**1. Introduction and Scope**
-This manual provides a standardized protocol for monitoring water quality in riverine environments. It is designed for field teams to ensure co"
-15,241715,66224689,479962,493c8f867b75766d6947ab3015c09733b8d34412ac983782650f82154d3b9222,1000000,1024,370.9644097699784,185.52204340178326,True,True,length,"66224689
-
-**Field Manual for Water Quality Monitoring in Rivers**
-
-**1. Introduction and Scope**
-This manual provides a comprehensive, standardized protocol for monitoring water quality in riverine environments. It is designed for field tea"
-16,241716,70233281,50013,d2cc2c2ef3fec3b6811fc6d912614766e6fd2762b3fe87402244ef4005c60252,1000000,1024,393.57791319000535,163.4195560606161,True,True,length,"70233281
-
-**Field Manual for Water Quality Monitoring in Rivers**
-
-**Section 1: Introduction and Purpose**
-This manual provides a standardized protocol for monitoring water quality in riverine environments. The primary purpose is to collect"
-17,241717,33311453,929908,f10e525781fc102f934c4bd86646e3ebd948a0a13ba007b83534fd92865299de,1000000,1024,416.3934754699585,141.2212888172278,True,True,length,"33311453
-
-**Field Manual for Water Quality Monitoring in Rivers**
-
-**1. Introduction and Scope**
-This manual provides a comprehensive, standardized protocol for monitoring water quality in riverine environments. It is designed for field tea"
-18,241718,13842563,289984,b08f37631e644bf5bd1599170ff5c8e1610dc07787ebb439578409e0a5f8253b,1000000,1024,438.90298643003916,119.22037603126708,True,True,length,"13842563
-
-**Field Manual for Water Quality Monitoring in Rivers**
-
-**Section 1: Introduction and Purpose**
-This manual provides a standardized protocol for monitoring water quality in riverine environments. The primary purpose is to ensure "
-19,241719,47589351,759929,c9f767158448ea903c55fa1b9319ef61348d094081fa78c96a204cb3a8f2d92a,1000000,1024,461.82005142001435,96.7140134799163,True,True,length,"47589351
-
-**Field Manual for Water Quality Monitoring in Rivers**
-
-**1. Introduction and Scope**
-This manual provides a comprehensive, standardized protocol for monitoring water quality in riverine environments. It is designed for field tea"
-20,241720,41538726,479962,f498e300adf4eebc7ccc9b7b704ef2697fb1ad5c31bda67627962e433f91616a,1000000,1024,484.3498928300105,74.69329801562196,True,True,length,"41538726
+7,242407,11466793,929908,f0f64cb3a39de31291eccd10550c288033ca2c4804f15a4bbae08a2f5a35e493,1000000,1024,183.03670473000966,363.14207340173243,True,True,length,"11466793
 
 **Field Manual for Water Quality Monitoring in Rivers**
 
 **Section 1: Introduction and Scope**
 This manual provides a comprehensive, standardized protocol for monitoring water quality in riverine environments. It is designed for f"
-21,241721,73159547,50013,0ba3e6ad4dcb8d8b3d42f7406a63661417ae2118625af81a2d26dcd9a84597be,1000000,1024,507.1092740300228,52.55007435972115,True,True,length,"73159547
+8,242408,47260658,289984,8fc372d62c514ddeaa8ff7c4b0618441553362de891dbb793cacba094d3bdc10,1000000,1024,205.63532182999188,341.05416973606697,True,True,length,"47260658
+
+**Field Manual for Water Quality Monitoring in Rivers**
+
+**1. Introduction and Purpose**
+This manual provides a standardized protocol for monitoring water quality in riverine environments. The primary purpose is to ensure consiste"
+9,242409,44441920,759929,cc99a425dd89ba30b33f61813e80eaf9203f7b8cdd8f77fc18cb582c68bdd95e,1000000,1024,228.68398624000838,318.62416385142916,True,True,length,"44441920
+
+**Field Manual: Water Quality Monitoring in Rivers**
+
+**1. Introduction and Purpose**
+This manual provides a standardized protocol for monitoring water quality in riverine environments. The primary purpose is to collect consistent"
+10,242410,47182348,479962,3376cff25bb9806a5995248e0a80fce7d47134c7dfb37cae72f68ed4ddd3d271,1000000,1024,251.18116085004294,296.63539579667776,True,True,length,"47182348
+
+**Field Manual for Water Quality Monitoring in Rivers**
+
+**Section 1: Introduction and Purpose**
+This manual provides a comprehensive, standardized protocol for monitoring water quality in riverine environments. The primary purpos"
+11,242411,17930843,50013,ca3ea6733128596b8555ea7232bab6a4ab4aea6458476b9dbc0f09cbf7e667b4,1000000,1024,274.090955940017,274.1400543890506,True,True,length,"17930843
+
+**Field Manual for Water Quality Monitoring in Rivers**
+
+**1. Introduction and Purpose**
+This manual provides a standardized protocol for monitoring water quality in riverine environments. The primary purpose is to ensure the coll"
+12,242412,28610612,929908,e801a5572117debbfef8757abd256798f90ee1ea99f9754bee197a776bd4577f,1000000,1024,296.6077444900293,252.1321133626575,True,True,length,"28610612
 
 **Field Manual for Water Quality Monitoring in Rivers**
 
 **1. Introduction and Scope**
 This manual provides a comprehensive, standardized protocol for monitoring water quality in riverine environments. It is designed for field tea"
+13,242413,73507615,289984,41bcf53d8a84b09c0156c62c0d2cbfae7b037ef909e05148fbc09340ce406944,1000000,1024,319.5507781499764,229.80431151516711,True,True,length,"73507615
+
+**Field Manual for Water Quality Monitoring in Rivers**
+
+**Section 1: Introduction to River Water Quality Monitoring**
+River water quality monitoring is a systematic process of collecting and analyzing water samples to assess the "
+14,242414,92493401,759929,970cccaf564afeb5fa530977f85c5e29cf77de8b3d7247b61bc6600a841bcdf7,1000000,1024,342.0316837800201,207.8313894134824,True,True,length,"92493401
+
+**Field Manual for Water Quality Monitoring in Rivers**
+
+**1. Introduction and Scope**
+This manual provides a comprehensive, standardized protocol for monitoring water quality in riverine environments. It is designed for field tea"
+15,242415,18176812,479962,551dc24813d31956ae00c1fa0ac1b46dfcf1de62b16f3b64836901c262626ef3,1000000,1024,364.8498809199664,185.42555107528895,True,True,length,"18176812
+
+**Field Manual for Water Quality Monitoring in Rivers**
+
+**1. Introduction and Purpose**
+This manual provides a comprehensive, standardized protocol for monitoring water quality in riverine environments. The primary purpose is to "
+16,242416,63206959,50013,28e1d4dafa6a05f5c2883827fd9f255158e38d65548c08d85c2b7689ff14120f,1000000,1024,387.31719902995974,163.46594085046323,True,True,length,"63206959
+
+**Field Manual for Water Quality Monitoring in Rivers**
+
+**1. Introduction and Purpose**
+This manual provides a standardized protocol for monitoring water quality in riverine environments. The primary purpose is to ensure consiste"
+17,242417,95939569,929908,056763a520bbed8da172d3bebf95844a40c464a915f71d8a2fad2484620aa825,1000000,1024,410.1970511600375,141.2009415444909,True,True,length,"95939569
+
+**Field Manual for Water Quality Monitoring in Rivers**
+
+**Section 1: Introduction and Purpose of Monitoring**
+This manual provides a comprehensive guide for field teams conducting water quality monitoring in riverine environments"
+18,242418,96120514,289984,b5072e2e3abe88b699de8cd5612668c3d1e1c89c79deb498287cef0b907be7b7,1000000,1024,432.80688177002594,119.10197553272657,True,True,length,"96120514
+
+**Field Manual for Water Quality Monitoring in Rivers**
+
+**1. Introduction and Purpose**
+This manual provides a standardized protocol for monitoring water quality in riverine environments. The primary purpose is to collect consist"
+19,242419,44238027,759929,df41116f0b048d458b67c4c88afb0cbd326fa18aa80cffa809f26570ae0d22e1,1000000,1024,455.68072751996806,96.64185072336562,True,True,length,"44238027
+
+**Field Manual for Water Quality Monitoring in Rivers**
+
+**1. Introduction and Scope**
+This manual provides a comprehensive, standardized protocol for monitoring water quality in riverine environments. It is designed for field tec"
+20,242420,42716323,479962,58afa667389b5ede22921d33f59106830cd71725e527765ee0a29b49ae5130b7,1000000,1024,478.13328760000877,74.69666848482176,True,True,length,"42716323
+
+**Field Manual: Water Quality Monitoring in Rivers**
+
+**1. Introduction and Purpose**
+This manual provides a standardized protocol for monitoring water quality in riverine environments. The primary purpose is to collect consistent"
+21,242421,85904053,50013,3de549dd32be430829b3c0dda9790f2501b93d2b31c0ee5e75ed2b0a9d8e51dd,1000000,1024,500.8849095599726,52.55692893449619,True,True,length,"85904053
+
+**Field Manual for Water Quality Monitoring in Rivers**
+
+**1. Introduction and Purpose**
+This manual provides a standardized protocol for monitoring water quality in riverine environments. The primary purpose is to ensure consiste"

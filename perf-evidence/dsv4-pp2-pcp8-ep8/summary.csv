@@ -1,2 +1,2 @@
-﻿run,concurrency,requests,elapsed_s,input_tok_s,input_qps,output_tok_s,valid_correct,all_valid_correct,ttft_median_s,ttft_min_s,ttft_max_s,tpot_median_ms,tpot_min_ms,tpot_max_ms
-sgl_cold80_c22,22,22,560.8760005800286,39224.35614511719,0.03922435614511719,40.165740692600004,22,True,268.49966233500163,30.156939660024364,507.1092740300228,285.73336731181604,52.55007435972115,518.6527468328285
+﻿run,concurrency,requests,elapsed_s,input_tok_s,input_qps,output_tok_s,valid_correct,all_valid_correct
+sgl_ppoverlap_c22,22,22,554.6545802099863,39664.3258434304,0.0396643258434304,40.61626966367273,22,True

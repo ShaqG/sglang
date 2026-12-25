@@ -50,6 +50,12 @@ def metadata_events(pid, name, sort_index, lanes=((1, "timeline"),)):
 
 def _relative_interval(x, t0):
     start = (Decimal(str(x["ts"])) - Decimal(str(t0))).quantize(Q)
+    # Absolute Ascend timestamps are ~1.8e15 us, beyond float64's 0.25 us
+    # resolution. A window origin computed from floats can therefore sit a
+    # fraction of a microsecond after the first event; clamp that tiny
+    # negative offset so Perfetto does not drop the event as negative.
+    if start < 0:
+        start = Decimal("0.000")
     dur = Decimal(str(x.get("dur", 0))).quantize(Q)
     if dur <= 0:
         dur = Q

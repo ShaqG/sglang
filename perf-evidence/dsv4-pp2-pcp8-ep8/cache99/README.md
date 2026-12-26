@@ -4,6 +4,8 @@ This directory contains the corrected continuous-refill experiment. Every measur
 
 All measured requests use exactly 1,000,000 input token IDs and 1,024 output token IDs. The first 991,232 tokens are a shared prefix; the remaining 8,768 tokens are unique per request and contain a unique 8-digit retrieval code. SGLang returned `cached_tokens=991232` for every valid measured request, so the actual cache hit ratio is 99.1232%.
 
+SGLang launch host selection: the script exports `SGLANG_HOST_IP`, which SGLang reads in `network.py`.
+
 Best valid run: `graph64_c80`
 
 - `count=160`, `concurrency=80`, `continuous_refill=true`
@@ -23,6 +25,7 @@ Files:
 
 - `sglang-run-cache99.sh`: launch script for 21.6 rank1 / 21.8 rank0
 - `sgl_bench_cache99.py`: continuous-refill streaming client
+- `dataset_manifest.jsonl`: exact seeds, unique needles/projects, hashes, lengths, and cache counts for the c80 run
 - `raw/graph64_c64.json` and `.csv`: valid c64 run
 - `raw/graph64_c80.json` and `.csv`: best valid c80 run
 - `raw/graph64_c96.json` and `.csv`: invalid failure record

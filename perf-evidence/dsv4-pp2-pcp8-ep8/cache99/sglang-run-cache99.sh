@@ -41,9 +41,9 @@ export SGLANG_RAGGED_VERIFY_MODE=static
 export HCCL_BUFFSIZE="${HCCL_BUFFSIZE:-1200}"
 export SGLANG_TORCH_PROFILER_DIR="${SGLANG_TORCH_PROFILER_DIR:-/bench/profile}"
 if [ "$rank" = 1 ]; then
-  export VLLM_HOST_IP=177.71.21.6
+  export SGLANG_HOST_IP=177.71.21.6
 else
-  export VLLM_HOST_IP=177.71.21.8
+  export SGLANG_HOST_IP=177.71.21.8
 fi
 moe_ascend_config=${SGLANG_MOE_ASCEND_CONFIG:-'{"prefill":"allgather","decode":"low_latency"}'}
 args=(
@@ -69,7 +69,7 @@ args=(
   --attention-backend dsv4
   --kv-cache-dtype bfloat16
   --disable-prefill-cuda-graph
-  --cuda-graph-max-bs-decode "${SGLANG_DECODE_GRAPH_MAX_BS:-32}"
+  --cuda-graph-max-bs-decode "${SGLANG_DECODE_GRAPH_MAX_BS:-64}"
   --trust-remote-code
   --model-loader-extra-config '{"enable_multithread_load":false,"num_threads":1}'
   --nnodes 2

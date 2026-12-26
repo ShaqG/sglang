@@ -1,0 +1,4 @@
+run,status,count,concurrency,continuous_refill,elapsed_s,input_tok_s,input_qps,output_tok_s,uncached_input_tok_s,actual_cache_hit_ratio,valid_correct,all_valid_correct,cache_ratio_min,cache_ratio_median,cache_ratio_max,ttft_median_s,tpot_median_ms,peak_active_requests,time_weighted_mean_active_requests,cuda_graph_max_bs_decode
+graph64_c64,valid,128,64,True,212.10824646003311,603465.4575493775,0.6034654575493774,617.9486285305625,5291.185131792941,0.991232,128,True,0.991232,0.991232,0.991232,27.006515599990962,78.67033793746296,64,63.125502137293324,64
+graph64_c80,valid,160,80,True,233.93632022000384,683946.8101812026,0.6839468101812026,700.3615336255515,5996.845631668784,0.991232,160,True,0.991232,0.991232,0.991232,33.17105152498698,83.2258609041821,80,78.84980488563106,64
+graph64_c96,invalid_service_exit,192,96,True,59.04846617998555,,,,,,0,False,,,,,,96,95.96439891830182,64
